@@ -3,8 +3,6 @@ package com.dimension.square.service;
 import com.dimension.square.dto.FavoriteReq;
 import com.dimension.square.dto.FootprintReq;
 import com.dimension.square.dto.InterestReq;
-import com.dimension.square.dto.SendCodeReq;
-import com.dimension.square.dto.SmsLoginReq;
 import com.dimension.square.dto.UserLoginReq;
 import com.dimension.square.dto.UserRegisterReq;
 import com.dimension.square.vo.FavoriteVO;
@@ -18,10 +16,6 @@ public interface UserService {
     UserVO register(UserRegisterReq req);
 
     UserVO login(UserLoginReq req);
-
-    UserVO loginBySms(SmsLoginReq req);
-
-    void sendCode(SendCodeReq req);
 
     UserVO info(Long userId);
 

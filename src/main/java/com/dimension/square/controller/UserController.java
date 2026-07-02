@@ -5,8 +5,6 @@ import com.dimension.square.common.Result;
 import com.dimension.square.dto.FavoriteReq;
 import com.dimension.square.dto.FootprintReq;
 import com.dimension.square.dto.InterestReq;
-import com.dimension.square.dto.SendCodeReq;
-import com.dimension.square.dto.SmsLoginReq;
 import com.dimension.square.dto.UserLoginReq;
 import com.dimension.square.dto.UserRegisterReq;
 import com.dimension.square.service.UserService;
@@ -38,7 +36,7 @@ public class UserController {
     private final UserService userService;
 
     @PostMapping("/register")
-    @Operation(summary = "用户注册")
+    @Operation(summary = "用户注册（用户名+密码+昵称）")
     public Result<UserVO> register(@Valid @RequestBody UserRegisterReq req) {
         return Result.success(userService.register(req));
     }
@@ -49,29 +47,16 @@ public class UserController {
         return Result.success(userService.login(req));
     }
 
-    @PostMapping("/login/sms")
-    @Operation(summary = "手机号验证码登录")
-    public Result<UserVO> loginBySms(@Valid @RequestBody SmsLoginReq req) {
-        return Result.success(userService.loginBySms(req));
-    }
-
-    @PostMapping("/send-code")
-    @Operation(summary = "发送验证码")
-    public Result<Void> sendCode(@Valid @RequestBody SendCodeReq req) {
-        userService.sendCode(req);
-        return Result.success();
-    }
-
     @GetMapping("/info")
     @RequireLogin
-    @Operation(summary = "获取当前登录用户信息")
+    @Operation(summary = "获取当前登录用户信息（含兴趣档案，Redis 缓存 30 分钟）")
     public Result<UserVO> info() {
         return Result.success(userService.info(UserContext.getUserId()));
     }
 
     @PutMapping("/interest")
     @RequireLogin
-    @Operation(summary = "设置兴趣标签")
+    @Operation(summary = "设置兴趣标签（写库后失效缓存）")
     public Result<Void> setInterest(@Valid @RequestBody InterestReq req) {
         userService.setInterest(UserContext.getUserId(), req);
         return Result.success();
