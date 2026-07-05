@@ -61,5 +61,4 @@ public class Product {
     @TableLogic
     @TableField("deleted")
     private Integer deleted;
-
 }

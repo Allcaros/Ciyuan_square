@@ -15,14 +15,17 @@ public interface ProductService {
      * @param stockStatus 库存状态
      * @param isLimited   是否限定
      * @param storeId     商家 ID
+     * @param minPrice    最低价格
+     * @param maxPrice    最高价格
      * @param sort        排序
      * @param page        页码
      * @param size        每页条数
      * @return 分页结果
      */
     PageResult<ProductVO> list(String keyword, String category, String ipName, String type,
-                                String stockStatus, Boolean isLimited, Long storeId, String sort,
-                                Integer page, Integer size);
+                                String stockStatus, Boolean isLimited, Long storeId,
+                                java.math.BigDecimal minPrice, java.math.BigDecimal maxPrice,
+                                String sort, Integer page, Integer size);
 
     ProductVO detail(Long id, Long userId);
 

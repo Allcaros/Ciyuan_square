@@ -28,6 +28,12 @@ public class Activity {
     @TableField("activity_type")
     private String activityType;
 
+    @TableField("total_limit")
+    private Integer totalLimit;
+
+    @TableField("signup_count")
+    private Integer signupCount;
+
     @TableField("start_time")
     private LocalDateTime startTime;
 
@@ -37,6 +43,12 @@ public class Activity {
     private String location;
 
     private String content;
+
+    private String description;
+
+    private String images;
+
+    private String tags;
 
     @TableField("organizer")
     private String organizer;
@@ -55,5 +67,4 @@ public class Activity {
     @TableLogic
     @TableField("deleted")
     private Integer deleted;
-
 }

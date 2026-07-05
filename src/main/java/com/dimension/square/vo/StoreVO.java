@@ -19,19 +19,15 @@ public class StoreVO {
     private String phone;
     private String businessHours;
 
-    /** 楼层，如 "3F" */
+    /** 楼层，如 "LG"/"UG"/"F1"/"F2" */
     private String floor;
-    /** 楼层位置编号，如 "A08" */
+    /** 楼层位置编号，如 "LG-01" */
     private String position;
-    /** 楼层+编号组合，如 "3F-A08" */
+    /** 楼层+编号组合，如 "LG-01" */
     private String locationLabel;
 
     /** 评分 1-5 */
     private Double rating;
-    /** 总销量 */
-    private Integer sales;
-    /** 距离（米） */
-    private Integer distance;
     /** 在售商品数 */
     private Integer productCount;
     /** 热度 */
@@ -39,22 +35,13 @@ public class StoreVO {
 
     /** IP 标签 */
     private List<String> ipTags;
-    /** 品类标签 */
-    private List<String> typeTags;
-    /** 通用标签 */
-    private List<String> tags;
-
-    /** 店铺图片组（详情页展示） */
-    private List<String> images;
-    /** 相关推荐（商品/活动） */
-    private List<RelatedItemVO> relatedItems;
 
     /** 橱窗商品 ID 列表 */
     private List<Long> hotProductIds;
     /** 橱窗商品封面图（前端直接展示，减少请求） */
     private List<String> hotProductCovers;
 
-    /** 是否新入驻 */
+    /** 是否新入驻（按 createTime 派生，30 天内） */
     private Boolean isNew;
     /** 是否推荐 */
     private Boolean isRecommended;

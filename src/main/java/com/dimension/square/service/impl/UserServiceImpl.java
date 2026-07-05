@@ -33,10 +33,12 @@ import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+@Slf4j
 @Service
 public class UserServiceImpl implements UserService {
 
@@ -52,6 +54,10 @@ public class UserServiceImpl implements UserService {
     private static final String CACHE_USER_INFO = "user:info:";        // user:info:{userId} → UserVO（含兴趣档案）
     private static final String CACHE_INTEREST = "user:interest:";     // user:interest:{userId} → InterestProfile
     private static final long CACHE_TTL_MINUTES = 30;                  // 缓存有效期 30 分钟
+
+    /** 足迹 Redis 缓存 key 前缀：ZSET 存 member+时间戳，Hash 存快照 */
+    private static final String FOOTPRINT_ZSET_PREFIX = "footprint:zset:";   // footprint:zset:{userId}
+    private static final String FOOTPRINT_HASH_PREFIX = "footprint:hash:";   // footprint:hash:{userId}
 
     private final JwtUtil jwtUtil;
     private final UserMapper userMapper;
@@ -287,6 +293,45 @@ public class UserServiceImpl implements UserService {
 
     @Override
     public List<FootprintVO> footprints(Long userId) {
+        // 优先读 Redis ZSET（member + score 时间戳）+ Hash（快照 title/cover）
+        try {
+            String zsetKey = FOOTPRINT_ZSET_PREFIX + userId;
+            String hashKey = FOOTPRINT_HASH_PREFIX + userId;
+            java.util.Set<org.springframework.data.redis.core.ZSetOperations.TypedTuple<Object>> tuples =
+                    redisUtil.zRevRangeWithScores(zsetKey, 0, FOOTPRINT_LIMIT - 1);
+            if (tuples != null && !tuples.isEmpty()) {
+                List<FootprintVO> result = new ArrayList<>();
+                for (org.springframework.data.redis.core.ZSetOperations.TypedTuple<Object> t : tuples) {
+                    String member = String.valueOf(t.getValue());
+                    String[] parts = member.split(":", 2);
+                    if (parts.length != 2) continue;
+                    Object snap = redisUtil.hGet(hashKey, member);
+                    FootprintVO vo = new FootprintVO();
+                    vo.setTargetType(parts[0]);
+                    vo.setTargetId(Long.valueOf(parts[1]));
+                    if (snap != null) {
+                        try {
+                            com.alibaba.fastjson2.JSONObject json = com.alibaba.fastjson2.JSON.parseObject(String.valueOf(snap));
+                            vo.setTitle(json.getString("title"));
+                            vo.setCover(json.getString("cover"));
+                        } catch (Exception ignore) {
+                            vo.setTitle(String.valueOf(snap));
+                        }
+                    }
+                    Double score = t.getScore();
+                    if (score != null) {
+                        vo.setViewedAt(java.time.LocalDateTime.ofInstant(
+                                java.time.Instant.ofEpochMilli(score.longValue()),
+                                java.time.ZoneId.systemDefault()));
+                    }
+                    result.add(vo);
+                }
+                if (!result.isEmpty()) return result;
+            }
+        } catch (Exception e) {
+            log.warn("读取 Redis 足迹失败，降级到 DB", e);
+        }
+        // 降级：读 DB
         List<UserFootprint> list = userFootprintMapper.selectList(
                 new LambdaQueryWrapper<UserFootprint>()
                         .eq(UserFootprint::getUserId, userId)
@@ -295,14 +340,46 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
-    @Transactional
     public void addFootprint(Long userId, FootprintReq req) {
-        // 删旧（含时间）：保证同一目标仅一条记录，新插入拿到最新时间
+        String member = req.getTargetType() + ":" + req.getTargetId();
+        long now = System.currentTimeMillis();
+        String zsetKey = FOOTPRINT_ZSET_PREFIX + userId;
+        String hashKey = FOOTPRINT_HASH_PREFIX + userId;
+
+        // 1. 写 Redis ZSET（score=时间戳，自动去重 + 时间排序）+ Hash 快照
+        try {
+            redisUtil.zAdd(zsetKey, member, now);
+            // Hash 只存 title/cover（不含 LocalDateTime，避免序列化问题）
+            com.alibaba.fastjson2.JSONObject snap = new com.alibaba.fastjson2.JSONObject();
+            snap.put("title", req.getTargetTitle());
+            snap.put("cover", req.getTargetCover());
+            redisUtil.hSet(hashKey, member, snap.toJSONString());
+            // 限长：ZSET 按 score 升序，超过 LIMIT 时删最早的（索引 0 到 size-LIMIT-1）
+            Long size = redisUtil.zCard(zsetKey);
+            if (size != null && size > FOOTPRINT_LIMIT) {
+                redisUtil.zRemoveRange(zsetKey, 0, size - FOOTPRINT_LIMIT - 1);
+            }
+        } catch (Exception e) {
+            log.warn("写入 Redis 足迹失败，降级到 DB", e);
+        }
+
+        // 2. 异步同步到 DB（持久化，不阻塞主流程）
+        java.util.concurrent.CompletableFuture.runAsync(() -> {
+            try {
+                syncFootprintToDb(userId, req);
+            } catch (Exception ex) {
+                log.warn("异步同步足迹到 DB 失败 userId={}", userId, ex);
+            }
+        });
+    }
+
+    /** 异步同步足迹到 DB（delete 旧 + insert 新 + 超限删最早） */
+    @Transactional
+    protected void syncFootprintToDb(Long userId, FootprintReq req) {
         userFootprintMapper.delete(new LambdaQueryWrapper<UserFootprint>()
                 .eq(UserFootprint::getUserId, userId)
                 .eq(UserFootprint::getTargetType, req.getTargetType())
                 .eq(UserFootprint::getTargetId, req.getTargetId()));
-
         UserFootprint fp = new UserFootprint();
         fp.setUserId(userId);
         fp.setTargetType(req.getTargetType());
@@ -310,7 +387,6 @@ public class UserServiceImpl implements UserService {
         fp.setTargetTitle(req.getTargetTitle());
         fp.setTargetCover(req.getTargetCover());
         userFootprintMapper.insert(fp);
-
         // 超上限删最早
         Long count = userFootprintMapper.selectCount(
                 new LambdaQueryWrapper<UserFootprint>().eq(UserFootprint::getUserId, userId));
@@ -348,8 +424,16 @@ public class UserServiceImpl implements UserService {
 
     @Override
     public void clearFootprints(Long userId) {
+        // 清 DB
         userFootprintMapper.delete(new LambdaQueryWrapper<UserFootprint>()
                 .eq(UserFootprint::getUserId, userId));
+        // 清 Redis（ZSET + Hash）
+        try {
+            redisUtil.delete(FOOTPRINT_ZSET_PREFIX + userId);
+            redisUtil.delete(FOOTPRINT_HASH_PREFIX + userId);
+        } catch (Exception e) {
+            log.warn("清空 Redis 足迹失败 userId={}", userId, e);
+        }
     }
 
     @Override

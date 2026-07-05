@@ -31,6 +31,8 @@ public class ProductVO {
     private List<Map<String, String>> specs;
     private List<String> tags;
     private List<RelatedItemVO> relatedItems;
+    private List<RelatedItemVO> sameTypeProducts;
+    private List<RelatedItemVO> sameIpProducts;
 
     /**
      * 商品类型：figure 手办 / badge 徽章 / standee 立牌 / plush 毛绒 / bag 周边包 / cosplay 演出服 / blindbox 盲盒

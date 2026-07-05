@@ -30,7 +30,7 @@ VALUES
     ('龙珠 超级赛亚人 徽章组合', '6枚组合徽章，附收纳盒', '/static/product/p09.svg', JSON_ARRAY('/static/product/p09_1.svg'), 139, 1, 4, 38.00, 48.00, 70, 30, 78, 1),
 
     -- 宝可梦精灵中心 (id=5) - 手办
-    ('宝可梦 皮卡丘 1:1 比例手办', '高约30cm 经典皮卡丘手办', '/static/product/p10.svg', JSON_ARRAY('/static/product/p10_1.svg'), 157, 1, 5, 388.00, 488.00, 30, 12, 99, 1),
+    ('宝可梦 皮卡丘 1:1 比例手办', '高约30cm 经典皮卡丘手办', '/static/product/p10.svg', JSON_ARRAY('/static/product/p10_1.svg'), 157, 1, 5, 388.00, 488.00, 0, 12, 99, 1),
     ('宝可梦 伊布家族 毛绒玩偶组', '6只装毛绒，伊布+进化形态', '/static/product/p11.svg', JSON_ARRAY('/static/product/p11_1.svg'), 157, 1, 5, 198.00, 248.00, 40, 18, 94, 1),
     ('宝可梦 集换式卡牌 初始卡组', '官方正版初始卡组，含50张卡', '/static/product/p12.svg', JSON_ARRAY('/static/product/p12_1.svg'), 157, 1, 5, 68.00, 88.00, 80, 40, 88, 1),
 
@@ -60,16 +60,16 @@ VALUES
     ('一拳超人 琦玉老师 毛绒玩偶', '30cm 琦玉老师 1:1 还原毛绒', '/static/product/p25.svg', JSON_ARRAY('/static/product/p25_1.svg'), 148, 1, 15, 138.00, 178.00, 35, 15, 86, 1),
 
     -- 魔卡少女樱魔法小屋 (id=16)
-    ('魔卡少女樱 梦之杖 1:1 道具', '80cm 梦之杖，发光+音效', '/static/product/p26.svg', JSON_ARRAY('/static/product/p26_1.svg'), 151, 1, 16, 388.00, 488.00, 15, 6, 95, 1),
+    ('魔卡少女樱 梦之杖 1:1 道具', '80cm 梦之杖，发光+音效', '/static/product/p26.svg', JSON_ARRAY('/static/product/p26_1.svg'), 151, 1, 16, 388.00, 488.00, 0, 6, 95, 1),
     ('魔卡少女樱 库洛牌 复刻版', '52张全套复刻库洛牌', '/static/product/p27.svg', JSON_ARRAY('/static/product/p27_1.svg'), 151, 1, 16, 158.00, 198.00, 30, 12, 90, 1),
 
     -- 原神官方旗舰 (id=18)
-    ('原神 枫丹 芙宁娜 1:7 手办', '官方正版 1:7 手办', '/static/product/p28.svg', JSON_ARRAY('/static/product/p28_1.svg'), 129, 1, 18, 888.00, 1088.00, 20, 8, 99, 1),
+    ('原神 枫丹 芙宁娜 1:7 手办', '官方正版 1:7 手办', '/static/product/p28.svg', JSON_ARRAY('/static/product/p28_1.svg'), 129, 1, 18, 888.00, 1088.00, 0, 8, 99, 1),
     ('原神 那维莱特 立牌', '20cm 那维莱特透明亚克力立牌', '/static/product/p29.svg', JSON_ARRAY('/static/product/p29_1.svg'), 129, 1, 18, 48.00, 65.00, 60, 25, 93, 1),
     ('原神 派蒙 毛绒玩偶', '20cm 派蒙正版毛绒', '/static/product/p30.svg', JSON_ARRAY('/static/product/p30_1.svg'), 129, 1, 18, 168.00, 218.00, 50, 22, 91, 1),
 
     -- 明日方舟罗德岛 (id=19)
-    ('明日方舟 凯尔希 1:7 手办', '官方正版 1:7 手办', '/static/product/p31.svg', JSON_ARRAY('/static/product/p31_1.svg'), 136, 1, 19, 698.00, 898.00, 15, 6, 96, 1),
+    ('明日方舟 凯尔希 1:7 手办', '官方正版 1:7 手办', '/static/product/p31.svg', JSON_ARRAY('/static/product/p31_1.svg'), 136, 1, 19, 698.00, 898.00, 3, 6, 96, 1),
     ('明日方舟 博士 徽章套', '6枚一套，博士日常主题', '/static/product/p32.svg', JSON_ARRAY('/static/product/p32_1.svg'), 136, 1, 19, 38.00, 48.00, 80, 35, 82, 1),
 
     -- 咒术回战涩谷店 (id=20)
@@ -82,12 +82,12 @@ VALUES
     ('天官赐福 谢怜 立牌', '20cm 谢怜花城 双人立牌', '/static/product/p37.svg', JSON_ARRAY('/static/product/p37_1.svg'), 132, 1, 21, 58.00, 78.00, 50, 22, 88, 1),
 
     -- 鬼灭之刃无限城 (id=22)
-    ('鬼灭之刃 祢豆子 1:7 手办', '官方正版 1:7 手办', '/static/product/p38.svg', JSON_ARRAY('/static/product/p38_1.svg'), 141, 1, 22, 698.00, 898.00, 20, 8, 95, 1),
+    ('鬼灭之刃 祢豆子 1:7 手办', '官方正版 1:7 手办', '/static/product/p38.svg', JSON_ARRAY('/static/product/p38_1.svg'), 141, 1, 22, 698.00, 898.00, 2, 8, 95, 1),
     ('鬼灭之刃 炭治郎 日轮刀 道具', '100cm 道具刀，附刀架', '/static/product/p39.svg', JSON_ARRAY('/static/product/p39_1.svg'), 141, 1, 22, 298.00, 388.00, 25, 10, 88, 1),
     ('鬼灭之刃 嘴平伊之助 毛绒玩偶', '25cm 伊之助猪猪头套毛绒', '/static/product/p40.svg', JSON_ARRAY('/static/product/p40_1.svg'), 141, 1, 22, 138.00, 178.00, 40, 18, 84, 1),
 
     -- 进击的巨人墙外卖部 (id=24)
-    ('进击的巨人 艾伦 巨人化 手办', '18cm 艾伦巨人化手办', '/static/product/p41.svg', JSON_ARRAY('/static/product/p41_1.svg'), 145, 1, 24, 588.00, 788.00, 20, 8, 92, 1),
+    ('进击的巨人 艾伦 巨人化 手办', '18cm 艾伦巨人化手办', '/static/product/p41.svg', JSON_ARRAY('/static/product/p41_1.svg'), 145, 1, 24, 588.00, 788.00, 5, 8, 92, 1),
     ('进击的巨人 兵团徽章', '调查兵团立体徽章，3枚一套', '/static/product/p42.svg', JSON_ARRAY('/static/product/p42_1.svg'), 145, 1, 24, 32.00, 42.00, 80, 35, 78, 1),
     ('进击的巨人 立体书', '32K 立体书，含3D 场景', '/static/product/p43.svg', JSON_ARRAY('/static/product/p43_1.svg'), 145, 1, 24, 198.00, 248.00, 30, 12, 86, 1),
 

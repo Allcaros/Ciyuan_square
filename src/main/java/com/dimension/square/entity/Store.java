@@ -7,6 +7,7 @@ import com.baomidou.mybatisplus.annotation.TableLogic;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 /**
@@ -26,9 +27,28 @@ public class Store {
 
     private String logo;
 
+    private String banner;
+
+    @TableField("business_hours")
+    private String businessHours;
+
+    private BigDecimal rating;
+
+    private String position;
+
+    private String category;
+
+    @TableField("ip_tags")
+    private String ipTags;
+
+    @TableField("is_recommended")
+    private Integer isRecommended;
+
     private String description;
 
     private String address;
+
+    private String floor;
 
     private String phone;
 
@@ -46,5 +66,4 @@ public class Store {
     @TableLogic
     @TableField("deleted")
     private Integer deleted;
-
 }

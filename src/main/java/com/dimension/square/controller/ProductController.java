@@ -41,11 +41,13 @@ public class ProductController {
             @Parameter(description = "库存状态（in_stock/preorder/low_stock/out_of_stock）") @RequestParam(required = false) String stockStatus,
             @Parameter(description = "是否限定 true/false") @RequestParam(required = false) Boolean isLimited,
             @Parameter(description = "商家 ID（筛选某店铺的商品）") @RequestParam(required = false) Long storeId,
+            @Parameter(description = "最低价格") @RequestParam(required = false) java.math.BigDecimal minPrice,
+            @Parameter(description = "最高价格") @RequestParam(required = false) java.math.BigDecimal maxPrice,
             @Parameter(description = "排序：default/sales/price_asc/price_desc/latest") @RequestParam(required = false) String sort,
             @Parameter(description = "页码（从1开始）") @RequestParam(defaultValue = "1") Integer page,
             @Parameter(description = "每页条数") @RequestParam(defaultValue = "10") @Max(value = 100, message = "每页条数不能超过100") Integer size) {
         return Result.success(productService.list(keyword, category, ipName, type, stockStatus,
-                isLimited, storeId, sort, page, size));
+                isLimited, storeId, minPrice, maxPrice, sort, page, size));
     }
 
     @GetMapping("/{id}")
