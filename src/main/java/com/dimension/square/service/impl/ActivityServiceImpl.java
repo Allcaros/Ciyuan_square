@@ -1,12 +1,21 @@
 package com.dimension.square.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.dimension.square.common.PageResult;
 import com.dimension.square.dto.SignupReq;
+import com.dimension.square.entity.Activity;
+import com.dimension.square.entity.ActivityStore;
+import com.dimension.square.entity.Product;
+import com.dimension.square.entity.Store;
 import com.dimension.square.entity.UserActivitySignup;
+import com.dimension.square.mapper.ActivityMapper;
+import com.dimension.square.mapper.ActivityStoreMapper;
+import com.dimension.square.mapper.ProductMapper;
+import com.dimension.square.mapper.StoreMapper;
 import com.dimension.square.mapper.UserActivitySignupMapper;
 import com.dimension.square.service.ActivityService;
-import com.dimension.square.util.MockJsonUtil;
+import com.dimension.square.util.RedisUtil;
 import com.dimension.square.vo.ActivityVO;
 import com.dimension.square.vo.ProductVO;
 import com.dimension.square.vo.StoreVO;
@@ -18,85 +27,188 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 /**
- * 活动服务实现
- * 当前为 Mock 数据阶段，后续替换为数据库查询
+ * 活动服务实现 - 真实 DB 查询 + Redis 缓存
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class ActivityServiceImpl implements ActivityService {
 
+    private final ActivityMapper activityMapper;
+    private final ActivityStoreMapper activityStoreMapper;
+    private final StoreMapper storeMapper;
+    private final ProductMapper productMapper;
     private final UserActivitySignupMapper userActivitySignupMapper;
+    private final RedisUtil redisUtil;
     private final ObjectMapper objectMapper = new ObjectMapper();
+
+    // ============ 缓存常量 ============
+    private static final String CACHE_LIST_PREFIX = "activity:list:";
+    private static final String CACHE_DETAIL_PREFIX = "activity:detail:";
+    private static final long LIST_TTL_MIN = 5;
+    private static final long DETAIL_TTL_MIN = 30;
 
     @Override
     public PageResult<ActivityVO> list(String type, String keyword, String date, Long storeId,
                                         Integer page, Integer size) {
-        log.info("活动列表查询: type={}, keyword={}, date={}, storeId={}, page={}, size={}",
-                type, keyword, date, storeId, page, size);
-        List<ActivityVO> all = MockJsonUtil.readList("activities.json", ActivityVO.class);
+        log.info("活动列表查询: type={}, keyword={}, date={}, storeId={}", type, keyword, date, storeId);
 
-        // 计算活动状态
-        all.forEach(this::fillStatus);
+        // 1. 读缓存
+        String cacheKey = buildListCacheKey(type, keyword, date, storeId, page, size);
+        PageResult<ActivityVO> cached = readCache(cacheKey, PageResult.class);
+        if (cached != null) return cached;
+
+        // 2. 构建 DB 查询
+        LambdaQueryWrapper<Activity> wrapper = new LambdaQueryWrapper<Activity>()
+                .eq(Activity::getStatus, 1);
 
         // 类型筛选
         if (type != null && !type.isEmpty()) {
-            all = all.stream()
-                    .filter(a -> type.equals(a.getType()))
-                    .collect(Collectors.toList());
+            wrapper.eq(Activity::getActivityType, type);
         }
-
-        // 关键词搜索（匹配活动名或IP名）
+        // 关键词搜索（匹配标题或副标题）
         if (keyword != null && !keyword.trim().isEmpty()) {
-            String kw = keyword.trim().toLowerCase();
-            all = all.stream()
-                    .filter(a -> (a.getTitle() != null && a.getTitle().toLowerCase().contains(kw))
-                            || (a.getIpName() != null && a.getIpName().toLowerCase().contains(kw)))
-                    .collect(Collectors.toList());
+            String kw = keyword.trim();
+            wrapper.and(w -> w.like(Activity::getTitle, kw)
+                    .or().like(Activity::getSubtitle, kw)
+                    .or().like(Activity::getContent, kw));
         }
-
         // 日期筛选：活动时间范围与选中日期有交集
         if (date != null && !date.isEmpty()) {
             try {
                 LocalDate selected = LocalDate.parse(date);
-                all = all.stream()
-                        .filter(a -> {
-                            LocalDate start = a.getStartTime().toLocalDate();
-                            LocalDate end = a.getEndTime().toLocalDate();
-                            return !selected.isBefore(start) && !selected.isAfter(end);
-                        })
-                        .collect(Collectors.toList());
+                wrapper.le(Activity::getStartTime, selected.atTime(23, 59, 59))
+                        .ge(Activity::getEndTime, selected.atStartOfDay());
             } catch (Exception e) {
-                // 日期格式异常时忽略筛选，返回全部
-                log.warn("日期筛选格式异常，date={}", date, e);
+                log.warn("日期筛选格式异常, date={}", date, e);
             }
         }
-
-        // 商家关联筛选：反查 storeIds 包含 storeId 的活动
+        // 商家关联筛选：反查 activity_store 中包含 storeId 的 activityId
         if (storeId != null) {
-            all = all.stream()
-                    .filter(a -> a.getStoreIds() != null && a.getStoreIds().contains(storeId))
+            List<ActivityStore> rels = activityStoreMapper.selectList(
+                    new LambdaQueryWrapper<ActivityStore>()
+                            .eq(ActivityStore::getStoreId, storeId));
+            List<Long> activityIds = rels.stream()
+                    .map(ActivityStore::getActivityId)
                     .collect(Collectors.toList());
+            if (activityIds.isEmpty()) {
+                // 该商家无关联活动，直接返回空
+                return PageResult.of(List.of(), 0L,
+                        page == null ? 1L : page.longValue(),
+                        size == null ? 10L : size.longValue());
+            }
+            wrapper.in(Activity::getId, activityIds);
         }
 
-        // 手动分页
+        // 排序：按热度降序
+        wrapper.orderByDesc(Activity::getHeatScore);
+
+        // 3. DB 分页
         int p = page == null || page < 1 ? 1 : page;
         int s = size == null || size < 1 ? 10 : size;
-        int total = all.size();
-        int fromIndex = (p - 1) * s;
-        int toIndex = Math.min(fromIndex + s, total);
-        List<ActivityVO> pageList = fromIndex < total
-                ? all.subList(fromIndex, toIndex)
-                : List.of();
+        Page<Activity> dbPage = new Page<>(p, s);
+        Page<Activity> resultPage = activityMapper.selectPage(dbPage, wrapper);
+        List<Activity> activities = resultPage.getRecords();
+        long total = resultPage.getTotal();
 
-        return PageResult.of(pageList, total, (long) p, (long) s);
+        // 4. 转 VO
+        List<ActivityVO> voList = activities.stream().map(this::toVO).collect(Collectors.toList());
+        voList.forEach(this::fillStatus);
+
+        PageResult<ActivityVO> pageResult = PageResult.of(voList, total, (long) p, (long) s);
+
+        // 5. 写缓存
+        writeCache(cacheKey, pageResult, LIST_TTL_MIN);
+
+        return pageResult;
+    }
+
+    @Override
+    public ActivityVO detail(Long id, Long userId) {
+        log.info("活动详情查询: id={}, userId={}", id, userId);
+
+        // 1. 读缓存
+        String cacheKey = CACHE_DETAIL_PREFIX + id;
+        ActivityVO cached = readCache(cacheKey, ActivityVO.class);
+        if (cached != null) return cached;
+
+        // 2. 查 DB
+        Activity activity = activityMapper.selectById(id);
+        if (activity == null) return null;
+        if (activity.getStatus() == null || activity.getStatus() != 1) {
+            log.info("活动{}已下架", id);
+            return null;
+        }
+
+        ActivityVO vo = toVO(activity);
+        fillStatus(vo);
+
+        // 3. 填充关联数据
+        fillStoreIds(vo);
+        fillStores(vo);
+        fillActivityProducts(vo);
+
+        // 4. 写缓存
+        writeCache(cacheKey, vo, DETAIL_TTL_MIN);
+
+        return vo;
+    }
+
+    @Override
+    public List<String> listActivityDates() {
+        log.info("查询所有有效活动日期集合");
+        // 查所有有效活动的 start_time ~ end_time，展开为日期集合
+        List<Activity> activities = activityMapper.selectList(
+                new LambdaQueryWrapper<Activity>()
+                        .eq(Activity::getStatus, 1)
+                        .isNotNull(Activity::getStartTime)
+                        .isNotNull(Activity::getEndTime));
+        Set<String> dateSet = new java.util.TreeSet<>();
+        for (Activity a : activities) {
+            LocalDate start = a.getStartTime().toLocalDate();
+            LocalDate end = a.getEndTime().toLocalDate();
+            for (LocalDate d = start; !d.isAfter(end); d = d.plusDays(1)) {
+                dateSet.add(d.toString());
+            }
+        }
+        return new ArrayList<>(dateSet);
+    }
+
+    // ============ 私有方法 ============
+
+    private ActivityVO toVO(Activity a) {
+        ActivityVO vo = new ActivityVO();
+        vo.setId(a.getId());
+        vo.setTitle(a.getTitle());
+        vo.setSubtitle(a.getSubtitle());
+        vo.setCover(a.getCover());
+        vo.setType(a.getActivityType());
+        vo.setTotalLimit(a.getTotalLimit());
+        vo.setSignupCount(a.getSignupCount());
+        vo.setStartTime(a.getStartTime());
+        vo.setEndTime(a.getEndTime());
+        vo.setLocation(a.getLocation());
+        vo.setOrganizer(a.getOrganizer());
+        vo.setHeatScore(a.getHeatScore());
+        vo.setCreateTime(a.getCreateTime());
+        vo.setDescription(a.getDescription());
+        vo.setImages(parseJsonList(a.getImages()));
+        vo.setTags(parseJsonList(a.getTags()));
+        // ipName 从 tags[0] 派生（DB 无 ip_name 字段）
+        List<String> tags = vo.getTags();
+        if (tags != null && !tags.isEmpty()) {
+            vo.setIpName(tags.get(0));
+        }
+        return vo;
     }
 
     /**
@@ -114,48 +226,31 @@ public class ActivityServiceImpl implements ActivityService {
         }
     }
 
-    @Override
-    public ActivityVO detail(Long id, Long userId) {
-        log.info("活动详情查询: id={}, userId={}", id, userId);
-        ActivityVO result = null;
-        if (id != null && id == 1L) {
-            ActivityVO detail = MockJsonUtil.readData("activity_detail_1.json", ActivityVO.class);
-            if (detail != null) {
-                fillStatus(detail);
-                result = detail;
-            }
-        }
-        if (result == null) {
-            List<ActivityVO> list = MockJsonUtil.readList("activities.json", ActivityVO.class);
-            list.forEach(this::fillStatus);
-            result = list.stream()
-                    .filter(a -> a.getId() != null && a.getId().equals(id))
-                    .findFirst()
-                    .orElse(null);
-        }
-        // 填充参与商家列表
-        fillStores(result);
-        // 填充活动关联商品（仅市集/快闪/签售类型）
-        fillActivityProducts(result);
-        return result;
+    /** 填充关联商家 ID 列表（查 activity_store 中间表） */
+    private void fillStoreIds(ActivityVO vo) {
+        if (vo.getId() == null) return;
+        List<ActivityStore> rels = activityStoreMapper.selectList(
+                new LambdaQueryWrapper<ActivityStore>()
+                        .eq(ActivityStore::getActivityId, vo.getId()));
+        vo.setStoreIds(rels.stream()
+                .map(ActivityStore::getStoreId)
+                .collect(Collectors.toList()));
     }
 
     /**
-     * 填充参与商家列表（根据 storeIds 反查 stores.json）
+     * 填充参与商家列表（根据 storeIds 批量查 store）
      */
     private void fillStores(ActivityVO activity) {
-        if (activity == null) {
+        if (activity == null || activity.getStoreIds() == null || activity.getStoreIds().isEmpty()) {
+            if (activity != null) activity.setStores(new ArrayList<>());
             return;
         }
-        if (activity.getStoreIds() == null || activity.getStoreIds().isEmpty()) {
-            activity.setStores(new ArrayList<>());
-            return;
-        }
-        List<StoreVO> allStores = MockJsonUtil.readList("stores.json", StoreVO.class);
-        List<StoreVO> stores = allStores.stream()
-                .filter(s -> s.getId() != null && activity.getStoreIds().contains(s.getId()))
+        List<Store> stores = storeMapper.selectBatchIds(activity.getStoreIds());
+        List<StoreVO> storeVOs = stores.stream()
+                .filter(s -> s.getStatus() != null && s.getStatus() == 1)
+                .map(this::storeToVO)
                 .collect(Collectors.toList());
-        activity.setStores(stores);
+        activity.setStores(storeVOs);
     }
 
     /**
@@ -166,7 +261,6 @@ public class ActivityServiceImpl implements ActivityService {
         if (activity == null) {
             return;
         }
-        // 仅这三种类型填充活动商品
         String type = activity.getType();
         if (!"市集".equals(type) && !"快闪".equals(type) && !"签售".equals(type)) {
             activity.setActivityProducts(new ArrayList<>());
@@ -176,27 +270,79 @@ public class ActivityServiceImpl implements ActivityService {
             activity.setActivityProducts(new ArrayList<>());
             return;
         }
-        List<ProductVO> allProducts = MockJsonUtil.readList("products.json", ProductVO.class);
-        List<ProductVO> products = allProducts.stream()
-                .filter(p -> p.getStoreId() != null && activity.getStoreIds().contains(p.getStoreId()))
-                .sorted(Comparator.comparing(ProductVO::getHeatScore,
-                        Comparator.nullsLast(Comparator.reverseOrder())))
-                .limit(4)
+        List<Product> products = productMapper.selectList(
+                new LambdaQueryWrapper<Product>()
+                        .in(Product::getStoreId, activity.getStoreIds())
+                        .eq(Product::getStatus, 1)
+                        .orderByDesc(Product::getHeatScore)
+                        .last("LIMIT 4"));
+        List<ProductVO> productVOs = products.stream()
+                .map(this::productToVO)
                 .collect(Collectors.toList());
-        activity.setActivityProducts(products);
+        activity.setActivityProducts(productVOs);
     }
+
+    private StoreVO storeToVO(Store s) {
+        StoreVO vo = new StoreVO();
+        vo.setId(s.getId());
+        vo.setName(s.getName());
+        vo.setLogo(s.getLogo());
+        vo.setBanner(s.getBanner());
+        vo.setDescription(s.getDescription());
+        vo.setAddress(s.getAddress());
+        vo.setPhone(s.getPhone());
+        vo.setBusinessHours(s.getBusinessHours());
+        vo.setFloor(s.getFloor());
+        vo.setPosition(s.getPosition());
+        vo.setRating(s.getRating() != null ? s.getRating().doubleValue() : null);
+        vo.setHeatScore(s.getHeatScore());
+        vo.setIpTags(parseJsonList(s.getIpTags()));
+        vo.setIsRecommended(s.getIsRecommended() != null && s.getIsRecommended() == 1);
+        vo.setCreateTime(s.getCreateTime());
+        if (s.getFloor() != null && s.getPosition() != null) {
+            vo.setLocationLabel(s.getFloor() + "-" + s.getPosition());
+        }
+        return vo;
+    }
+
+    private ProductVO productToVO(Product p) {
+        ProductVO vo = new ProductVO();
+        vo.setId(p.getId());
+        vo.setName(p.getName());
+        vo.setDescription(p.getDescription());
+        vo.setCover(p.getCover());
+        vo.setImages(parseJsonList(p.getImages()));
+        vo.setStoreId(p.getStoreId());
+        vo.setPrice(p.getPrice());
+        vo.setOriginalPrice(p.getOriginalPrice());
+        vo.setStock(p.getStock());
+        vo.setSales(p.getSaleCount());
+        vo.setHeatScore(p.getHeatScore());
+        vo.setCreateTime(p.getCreateTime());
+        return vo;
+    }
+
+    private List<String> parseJsonList(String json) {
+        if (json == null || json.isBlank()) return new ArrayList<>();
+        try {
+            List<String> list = objectMapper.readValue(json, new TypeReference<List<String>>() {});
+            return list == null ? new ArrayList<>() : list;
+        } catch (Exception e) {
+            return new ArrayList<>();
+        }
+    }
+
+    // ============ 报名相关 ============
 
     @Override
     public void signup(Long id, Long userId, SignupReq req) {
         log.info("用户{}报名活动{}, dates={}", userId, id, req == null ? null : req.getDates());
 
-        // 查是否已报名（uk_user_activity 保证唯一）
         UserActivitySignup exist = userActivitySignupMapper.selectOne(
                 new LambdaQueryWrapper<UserActivitySignup>()
                         .eq(UserActivitySignup::getUserId, userId)
                         .eq(UserActivitySignup::getActivityId, id));
 
-        // 合并预约日期：旧日期 ∪ 新日期，去重保序
         List<String> mergedDates = mergeDates(exist == null ? null : exist.getSignupDates(),
                 req == null ? null : req.getDates());
         String datesJson = toJson(mergedDates);
@@ -207,17 +353,20 @@ public class ActivityServiceImpl implements ActivityService {
             signup.setActivityId(id);
             signup.setSignupDates(datesJson);
             userActivitySignupMapper.insert(signup);
+            // 报名计数 +1
+            activityMapper.updateSignupCount(id, 1);
         } else {
             UserActivitySignup upd = new UserActivitySignup();
             upd.setId(exist.getId());
             upd.setSignupDates(datesJson);
             userActivitySignupMapper.updateById(upd);
         }
+
+        // 清除活动详情缓存（signup_count 变化）
+        evictDetailCache(id);
     }
 
-    /**
-     * 合并新旧预约日期，去重并按字符串升序排列
-     */
+    /** 合并新旧预约日期，去重并按字符串升序排列 */
     private List<String> mergeDates(String oldJson, List<String> newList) {
         Set<String> set = new LinkedHashSet<>();
         if (oldJson != null && !oldJson.isBlank()) {
@@ -239,6 +388,55 @@ public class ActivityServiceImpl implements ActivityService {
         } catch (Exception e) {
             log.warn("序列化 signup_dates 失败", e);
             return null;
+        }
+    }
+
+    // ============ 缓存辅助 ============
+
+    /**
+     * 构建列表缓存 key（仅拼非空参数，精简命名）
+     * 示例：activity:list:p1:s10
+     *       activity:list:type:快闪:p1:s10
+     */
+    private String buildListCacheKey(String type, String keyword, String date, Long storeId,
+                                      Integer page, Integer size) {
+        StringBuilder sb = new StringBuilder(CACHE_LIST_PREFIX);
+        if (type != null && !type.isEmpty()) sb.append("type:").append(type).append(":");
+        if (keyword != null && !keyword.trim().isEmpty()) sb.append("kw:").append(keyword.trim()).append(":");
+        if (date != null && !date.isEmpty()) sb.append("date:").append(date).append(":");
+        if (storeId != null) sb.append("store:").append(storeId).append(":");
+        sb.append("p").append(page == null ? 1 : page).append(":s").append(size == null ? 10 : size);
+        return sb.toString();
+    }
+
+    private <T> T readCache(String key, Class<T> clazz) {
+        try {
+            Object val = redisUtil.get(key);
+            if (val == null) return null;
+            if (clazz.isInstance(val)) {
+                return clazz.cast(val);
+            }
+            String json = com.alibaba.fastjson2.JSON.toJSONString(val);
+            return com.alibaba.fastjson2.JSON.parseObject(json, clazz);
+        } catch (Exception e) {
+            log.warn("缓存读取失败, key={}", key, e);
+            return null;
+        }
+    }
+
+    private void writeCache(String key, Object value, long ttlMinutes) {
+        try {
+            redisUtil.set(key, value, ttlMinutes, TimeUnit.MINUTES);
+        } catch (Exception e) {
+            log.warn("缓存写入失败, key={}", key, e);
+        }
+    }
+
+    private void evictDetailCache(Long id) {
+        try {
+            redisUtil.delete(CACHE_DETAIL_PREFIX + id);
+        } catch (Exception e) {
+            log.warn("缓存清除失败, key={}", CACHE_DETAIL_PREFIX + id, e);
         }
     }
 }

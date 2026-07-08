@@ -3,6 +3,7 @@ package com.dimension.square.service;
 import com.dimension.square.common.PageResult;
 import com.dimension.square.dto.SignupReq;
 import com.dimension.square.vo.ActivityVO;
+import java.util.List;
 
 public interface ActivityService {
 
@@ -20,6 +21,12 @@ public interface ActivityService {
                                  Integer page, Integer size);
 
     ActivityVO detail(Long id, Long userId);
+
+    /**
+     * 获取所有有效活动的日期集合（用于月历标记）
+     * @return yyyy-MM-dd 字符串数组
+     */
+    List<String> listActivityDates();
 
     /**
      * 活动报名（幂等：已报名则合并预约日期）

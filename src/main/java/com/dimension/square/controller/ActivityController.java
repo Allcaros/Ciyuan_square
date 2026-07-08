@@ -10,6 +10,7 @@ import com.dimension.square.vo.ActivityVO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.constraints.Max;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -39,6 +40,12 @@ public class ActivityController {
             @RequestParam(defaultValue = "1") Integer page,
             @RequestParam(defaultValue = "10") @Max(value = 100, message = "每页条数不能超过100") Integer size) {
         return Result.success(activityService.list(type, keyword, date, storeId, page, size));
+    }
+
+    @GetMapping("/dates")
+    @Operation(summary = "获取所有有效活动的日期集合（用于月历标记）")
+    public Result<List<String>> dates() {
+        return Result.success(activityService.listActivityDates());
     }
 
     @GetMapping("/{id}")

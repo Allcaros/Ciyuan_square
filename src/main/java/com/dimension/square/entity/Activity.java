@@ -28,6 +28,14 @@ public class Activity {
     @TableField("activity_type")
     private String activityType;
 
+    /** 报名总名额（migration_v1 新增） */
+    @TableField("total_limit")
+    private Integer totalLimit;
+
+    /** 已报名人数（migration_v1 新增） */
+    @TableField("signup_count")
+    private Integer signupCount;
+
     @TableField("start_time")
     private LocalDateTime startTime;
 
@@ -37,6 +45,15 @@ public class Activity {
     private String location;
 
     private String content;
+
+    /** 活动详细介绍（migration_v1 新增） */
+    private String description;
+
+    /** 活动图片组 JSON 数组（migration_v1 新增） */
+    private String images;
+
+    /** 活动亮点标签 JSON 数组（migration_v1 新增） */
+    private String tags;
 
     @TableField("organizer")
     private String organizer;
