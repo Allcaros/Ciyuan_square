@@ -22,8 +22,16 @@ public enum ResultCode {
     USER_ALREADY_EXISTS(1003, "用户已存在"),
     USER_NOT_LOGIN(1004, "用户未登录"),
     TOKEN_INVALID(1005, "Token无效或已过期"),
+    USER_DISABLED(1006, "账号已禁用"),
 
-    BUSINESS_ERROR(2001, "业务异常");
+    // 修复 I27：补常见业务码
+    BUSINESS_ERROR(2001, "业务异常"),
+    RESOURCE_NOT_FOUND(2002, "资源不存在"),
+    RESOURCE_ALREADY_EXISTS(2003, "资源已存在"),
+    RESOURCE_LIMIT_EXCEEDED(2004, "资源数量超限"),
+    RESOURCE_OFFLINE(2005, "资源已下架"),
+    CONFLICT(2006, "操作冲突"),
+    TOO_MANY_REQUESTS(2007, "请求过于频繁");
 
     private final Integer code;
     private final String msg;

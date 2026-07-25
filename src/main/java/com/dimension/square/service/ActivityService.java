@@ -32,4 +32,15 @@ public interface ActivityService {
      * 活动报名（幂等：已报名则合并预约日期）
      */
     void signup(Long id, Long userId, SignupReq req);
+
+    /**
+     * 修复 B6：查询当前用户对某活动的预约日期
+     * @return 预约日期数组，未报名返回空列表
+     */
+    List<String> getSignupDates(Long id, Long userId);
+
+    /**
+     * 修复 B6/I1：取消活动报名（delete + signup_count-1 + 清详情缓存）
+     */
+    void cancelSignup(Long id, Long userId);
 }

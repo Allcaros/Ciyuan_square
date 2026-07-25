@@ -44,9 +44,7 @@ public class Activity {
 
     private String location;
 
-    private String content;
-
-    /** 活动详细介绍（migration_v1 新增） */
+    /** 活动详细介绍（migration_v1 新增，I22/D9 删除冗余 content 字段） */
     private String description;
 
     /** 活动图片组 JSON 数组（migration_v1 新增） */

@@ -9,10 +9,12 @@ import com.dimension.square.util.UserContext;
 import com.dimension.square.vo.ActivityVO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -57,8 +59,23 @@ public class ActivityController {
     @PostMapping("/{id}/signup")
     @RequireLogin
     @Operation(summary = "活动报名（幂等：已报名则合并预约日期）")
-    public Result<Void> signup(@PathVariable Long id, @RequestBody(required = false) SignupReq req) {
+    public Result<Void> signup(@PathVariable Long id, @Valid @RequestBody(required = false) SignupReq req) {
         activityService.signup(id, UserContext.getUserId(), req);
+        return Result.success();
+    }
+
+    @GetMapping("/{id}/signup")
+    @RequireLogin
+    @Operation(summary = "查询当前用户对某活动的预约日期（修复 B6）")
+    public Result<List<String>> getSignupDates(@PathVariable Long id) {
+        return Result.success(activityService.getSignupDates(id, UserContext.getUserId()));
+    }
+
+    @DeleteMapping("/{id}/signup")
+    @RequireLogin
+    @Operation(summary = "取消活动报名（回减 signup_count，修复 B6/I1）")
+    public Result<Void> cancelSignup(@PathVariable Long id) {
+        activityService.cancelSignup(id, UserContext.getUserId());
         return Result.success();
     }
 }

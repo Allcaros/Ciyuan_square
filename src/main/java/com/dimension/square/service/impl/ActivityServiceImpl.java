@@ -2,7 +2,9 @@ package com.dimension.square.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.dimension.square.common.BizException;
 import com.dimension.square.common.PageResult;
+import com.dimension.square.common.ResultCode;
 import com.dimension.square.dto.SignupReq;
 import com.dimension.square.entity.Activity;
 import com.dimension.square.entity.ActivityStore;
@@ -24,6 +26,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -34,6 +37,7 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 活动服务实现 - 真实 DB 查询 + Redis 缓存
@@ -75,12 +79,12 @@ public class ActivityServiceImpl implements ActivityService {
         if (type != null && !type.isEmpty()) {
             wrapper.eq(Activity::getActivityType, type);
         }
-        // 关键词搜索（匹配标题或副标题）
+        // 关键词搜索（匹配标题或副标题，I22 删除 content 字段后不再搜索 content）
         if (keyword != null && !keyword.trim().isEmpty()) {
             String kw = keyword.trim();
             wrapper.and(w -> w.like(Activity::getTitle, kw)
                     .or().like(Activity::getSubtitle, kw)
-                    .or().like(Activity::getContent, kw));
+                    .or().like(Activity::getDescription, kw));
         }
         // 日期筛选：活动时间范围与选中日期有交集
         if (date != null && !date.isEmpty()) {
@@ -143,10 +147,13 @@ public class ActivityServiceImpl implements ActivityService {
 
         // 2. 查 DB
         Activity activity = activityMapper.selectById(id);
-        if (activity == null) return null;
+        if (activity == null) {
+            // 修复 I12：资源不存在抛 404 而非返回 null
+            throw new BizException(ResultCode.NOT_FOUND);
+        }
         if (activity.getStatus() == null || activity.getStatus() != 1) {
             log.info("活动{}已下架", id);
-            return null;
+            throw new BizException(ResultCode.RESOURCE_OFFLINE, "活动已下架");
         }
 
         ActivityVO vo = toVO(activity);
@@ -335,6 +342,7 @@ public class ActivityServiceImpl implements ActivityService {
     // ============ 报名相关 ============
 
     @Override
+    @Transactional
     public void signup(Long id, Long userId, SignupReq req) {
         log.info("用户{}报名活动{}, dates={}", userId, id, req == null ? null : req.getDates());
 
@@ -364,6 +372,41 @@ public class ActivityServiceImpl implements ActivityService {
 
         // 清除活动详情缓存（signup_count 变化）
         evictDetailCache(id);
+    }
+
+    /**
+     * 修复 B6：查询当前用户对某活动的预约日期
+     */
+    @Override
+    public List<String> getSignupDates(Long id, Long userId) {
+        log.info("查询用户{}对活动{}的预约日期", userId, id);
+        UserActivitySignup exist = userActivitySignupMapper.selectOne(
+                new LambdaQueryWrapper<UserActivitySignup>()
+                        .eq(UserActivitySignup::getUserId, userId)
+                        .eq(UserActivitySignup::getActivityId, id));
+        if (exist == null || exist.getSignupDates() == null || exist.getSignupDates().isBlank()) {
+            return Collections.emptyList();
+        }
+        return parseJsonList(exist.getSignupDates());
+    }
+
+    /**
+     * 修复 B6/I1：取消活动报名
+     * delete + signup_count-1 + 清详情缓存，事务保证原子
+     */
+    @Override
+    @Transactional
+    public void cancelSignup(Long id, Long userId) {
+        log.info("用户{}取消活动{}报名", userId, id);
+        int deleted = userActivitySignupMapper.delete(new LambdaQueryWrapper<UserActivitySignup>()
+                .eq(UserActivitySignup::getUserId, userId)
+                .eq(UserActivitySignup::getActivityId, id));
+        if (deleted > 0) {
+            // 回减报名计数
+            activityMapper.updateSignupCount(id, -1);
+            // 清除活动详情缓存
+            evictDetailCache(id);
+        }
     }
 
     /** 合并新旧预约日期，去重并按字符串升序排列 */

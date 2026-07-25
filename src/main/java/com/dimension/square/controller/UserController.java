@@ -5,6 +5,7 @@ import com.dimension.square.common.Result;
 import com.dimension.square.dto.FavoriteReq;
 import com.dimension.square.dto.FootprintReq;
 import com.dimension.square.dto.InterestReq;
+import com.dimension.square.dto.UserInfoUpdateReq;
 import com.dimension.square.dto.UserLoginReq;
 import com.dimension.square.dto.UserRegisterReq;
 import com.dimension.square.service.UserService;
@@ -25,7 +26,9 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 @RequestMapping("/api/user")
@@ -52,6 +55,22 @@ public class UserController {
     @Operation(summary = "获取当前登录用户信息（含兴趣档案，Redis 缓存 30 分钟）")
     public Result<UserVO> info() {
         return Result.success(userService.info(UserContext.getUserId()));
+    }
+
+    @PutMapping("/info")
+    @RequireLogin
+    @Operation(summary = "更新用户基本信息（昵称/头像/手机号，修复 B7）")
+    public Result<Void> updateInfo(@Valid @RequestBody UserInfoUpdateReq req) {
+        userService.updateInfo(UserContext.getUserId(), req);
+        return Result.success();
+    }
+
+    @PostMapping("/avatar")
+    @RequireLogin
+    @Operation(summary = "上传头像（保存图片文件，更新 user.avatar，返回 URL）")
+    public Result<String> uploadAvatar(@RequestParam("file") MultipartFile file) {
+        String avatarUrl = userService.uploadAvatar(UserContext.getUserId(), file);
+        return Result.success(avatarUrl);
     }
 
     @PutMapping("/interest")

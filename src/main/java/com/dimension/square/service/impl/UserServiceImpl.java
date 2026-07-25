@@ -6,6 +6,7 @@ import com.dimension.square.common.ResultCode;
 import com.dimension.square.dto.FavoriteReq;
 import com.dimension.square.dto.FootprintReq;
 import com.dimension.square.dto.InterestReq;
+import com.dimension.square.dto.UserInfoUpdateReq;
 import com.dimension.square.dto.UserLoginReq;
 import com.dimension.square.dto.UserRegisterReq;
 import com.dimension.square.entity.User;
@@ -18,6 +19,7 @@ import com.dimension.square.mapper.UserFavoriteMapper;
 import com.dimension.square.mapper.UserFootprintMapper;
 import com.dimension.square.mapper.UserIpTagMapper;
 import com.dimension.square.mapper.UserMapper;
+import com.dimension.square.service.ActivityService;
 import com.dimension.square.service.UserService;
 import com.dimension.square.util.JwtUtil;
 import com.dimension.square.util.RedisUtil;
@@ -36,7 +38,10 @@ import java.util.stream.Collectors;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
+import lombok.extern.slf4j.Slf4j;
 
+@Slf4j
 @Service
 public class UserServiceImpl implements UserService {
 
@@ -59,6 +64,7 @@ public class UserServiceImpl implements UserService {
     private final UserFavoriteMapper userFavoriteMapper;
     private final UserFootprintMapper userFootprintMapper;
     private final UserActivitySignupMapper userActivitySignupMapper;
+    private final ActivityService activityService;
     private final RedisUtil redisUtil;
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
@@ -69,6 +75,7 @@ public class UserServiceImpl implements UserService {
                            UserFavoriteMapper userFavoriteMapper,
                            UserFootprintMapper userFootprintMapper,
                            UserActivitySignupMapper userActivitySignupMapper,
+                           ActivityService activityService,
                            RedisUtil redisUtil) {
         this.jwtUtil = jwtUtil;
         this.userMapper = userMapper;
@@ -76,6 +83,7 @@ public class UserServiceImpl implements UserService {
         this.userFavoriteMapper = userFavoriteMapper;
         this.userFootprintMapper = userFootprintMapper;
         this.userActivitySignupMapper = userActivitySignupMapper;
+        this.activityService = activityService;
         this.redisUtil = redisUtil;
     }
 
@@ -138,10 +146,21 @@ public class UserServiceImpl implements UserService {
 
     @Override
     public UserVO info(Long userId) {
-        // 优先读缓存
+        // 优先读缓存（GenericFastJsonRedisSerializer 反序列化可能是 UserVO 或 LinkedHashMap，用 fastjson2 兜底转换）
         Object cached = redisUtil.get(CACHE_USER_INFO + userId);
-        if (cached instanceof UserVO) {
-            return (UserVO) cached;
+        if (cached != null) {
+            try {
+                if (cached instanceof UserVO) {
+                    return (UserVO) cached;
+                }
+                // fastjson2 兜底：将 LinkedHashMap 转为 UserVO
+                UserVO cachedVO = com.alibaba.fastjson2.JSON.to(UserVO.class, cached);
+                if (cachedVO != null && cachedVO.getId() != null) {
+                    return cachedVO;
+                }
+            } catch (Exception e) {
+                // 缓存转换失败，继续查 DB
+            }
         }
 
         User user = userMapper.selectById(userId);
@@ -157,6 +176,94 @@ public class UserServiceImpl implements UserService {
             // 缓存写入失败不影响主流程
         }
         return vo;
+    }
+
+    /**
+     * 修复 B7：更新用户基本信息（昵称/头像/手机号）
+     * 修复 I4：更新后清 user:info 缓存，避免 30min 内返回旧值
+     */
+    @Override
+    public void updateInfo(Long userId, UserInfoUpdateReq req) {
+        User user = userMapper.selectById(userId);
+        if (user == null) {
+            throw new BizException(ResultCode.USER_NOT_FOUND);
+        }
+        User upd = new User();
+        upd.setId(userId);
+        if (req.getNickname() != null && !req.getNickname().isBlank()) {
+            upd.setNickname(req.getNickname().trim());
+        }
+        if (req.getAvatar() != null) {
+            upd.setAvatar(req.getAvatar());
+        }
+        if (req.getPhone() != null) {
+            upd.setPhone(req.getPhone());
+        }
+        if (req.getGender() != null) {
+            upd.setGender(req.getGender());
+        }
+        if (req.getBio() != null) {
+            upd.setBio(req.getBio());
+        }
+        if (req.getBirthday() != null) {
+            upd.setBirthday(req.getBirthday());
+        }
+        userMapper.updateById(upd);
+        // 清缓存
+        redisUtil.delete(CACHE_USER_INFO + userId);
+    }
+
+    /**
+     * 上传头像：保存图片到 images/avatar/，更新 user.avatar，清缓存，返回 URL
+     * 文件名规则：{userId}_{timestamp}.{ext}，避免冲突
+     * 注意：MultipartFile.transferTo() 对相对路径会解析到临时目录，必须用绝对路径
+     */
+    @Override
+    public String uploadAvatar(Long userId, MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            throw new BizException(ResultCode.PARAM_ERROR, "请选择头像图片");
+        }
+        // 校验文件大小（2MB）
+        if (file.getSize() > 2 * 1024 * 1024) {
+            throw new BizException(ResultCode.PARAM_ERROR, "头像不能超过 2MB");
+        }
+        // 校验文件类型
+        String contentType = file.getContentType();
+        if (contentType == null || !contentType.startsWith("image/")) {
+            throw new BizException(ResultCode.PARAM_ERROR, "仅支持图片格式");
+        }
+        // 取扩展名
+        String originalName = file.getOriginalFilename();
+        String ext = "png";
+        if (originalName != null && originalName.contains(".")) {
+            ext = originalName.substring(originalName.lastIndexOf('.') + 1).toLowerCase();
+        }
+        // 保存到 images/avatar/ 目录（WebMvcConfig 已映射 /images/** → file:images/）
+        // 关键：用绝对路径，避免 MultipartFile.transferTo() 把相对路径解析到临时目录
+        java.io.File destDir = new java.io.File("images/avatar").getAbsoluteFile();
+        if (!destDir.exists() && !destDir.mkdirs()) {
+            log.error("创建头像目录失败: {}", destDir.getAbsolutePath());
+            throw new BizException(ResultCode.SERVER_ERROR, "头像目录创建失败");
+        }
+        String fileName = userId + "_" + System.currentTimeMillis() + "." + ext;
+        java.io.File destFile = new java.io.File(destDir, fileName);
+        // 用 Path 方式写入，避免 transferTo(File) 对相对路径的二次解析问题
+        try {
+            java.nio.file.Files.copy(file.getInputStream(), destFile.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            log.info("头像保存成功: {}", destFile.getAbsolutePath());
+        } catch (java.io.IOException e) {
+            log.error("头像保存失败: destFile={}, error={}", destFile.getAbsolutePath(), e.getMessage(), e);
+            throw new BizException(ResultCode.SERVER_ERROR, "头像保存失败：" + e.getMessage());
+        }
+        // 更新 user.avatar
+        String avatarUrl = "/images/avatar/" + fileName;
+        User upd = new User();
+        upd.setId(userId);
+        upd.setAvatar(avatarUrl);
+        userMapper.updateById(upd);
+        // 清缓存
+        redisUtil.delete(CACHE_USER_INFO + userId);
+        return avatarUrl;
     }
 
     @Override
@@ -363,9 +470,8 @@ public class UserServiceImpl implements UserService {
 
     @Override
     public void cancelSignup(Long userId, Long activityId) {
-        userActivitySignupMapper.delete(new LambdaQueryWrapper<UserActivitySignup>()
-                .eq(UserActivitySignup::getUserId, userId)
-                .eq(UserActivitySignup::getActivityId, activityId));
+        // 修复 I1：委托 ActivityService 统一处理 delete + signup_count-1 + 清缓存
+        activityService.cancelSignup(activityId, userId);
     }
 
     private SignupVO toSignupVO(UserActivitySignup s) {
@@ -399,6 +505,8 @@ public class UserServiceImpl implements UserService {
         vo.setEmail(user.getEmail());
         vo.setPhone(user.getPhone());
         vo.setGender(user.getGender());
+        vo.setBio(user.getBio());
+        vo.setBirthday(user.getBirthday());
         vo.setLastLoginTime(user.getLastLoginTime());
         vo.setCreateTime(user.getCreateTime());
         if (withToken) {

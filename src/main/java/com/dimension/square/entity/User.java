@@ -7,6 +7,7 @@ import com.baomidou.mybatisplus.annotation.TableLogic;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 /**
@@ -32,6 +33,12 @@ public class User {
     private String phone;
 
     private Integer gender;
+
+    /** 个人简介（v2 扩展） */
+    private String bio;
+
+    /** 生日（v2 扩展） */
+    private LocalDate birthday;
 
     private Integer status;
 

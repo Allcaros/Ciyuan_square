@@ -2,7 +2,9 @@ package com.dimension.square.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.dimension.square.common.BizException;
 import com.dimension.square.common.PageResult;
+import com.dimension.square.common.ResultCode;
 import com.dimension.square.entity.Product;
 import com.dimension.square.entity.Store;
 import com.dimension.square.mapper.ProductMapper;
@@ -132,10 +134,13 @@ public class StoreServiceImpl implements StoreService {
 
         // 2. 查 DB
         Store store = storeMapper.selectById(id);
-        if (store == null) return null;
+        if (store == null) {
+            // 修复 I12：资源不存在抛 404 而非返回 null
+            throw new BizException(ResultCode.NOT_FOUND);
+        }
         if (store.getStatus() == null || store.getStatus() != 1) {
             log.info("店铺{}已下架", id);
-            return null;
+            throw new BizException(ResultCode.RESOURCE_OFFLINE, "店铺已关闭");
         }
 
         StoreVO vo = toVO(store);

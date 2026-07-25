@@ -21,7 +21,7 @@ spring:
       connection-timeout: 20000
       pool-name: SquareHikariCP
 
-#注意redis端口是6380
+# Redis 端口：6379
   data:
     redis:
       host: 127.0.0.1
@@ -48,11 +48,16 @@ spring:
     resources:
       add-mappings: false
 
+  # 文件上传配置（头像上传需要）
+  servlet:
+    multipart:
+      max-file-size: 2MB
+      max-request-size: 5MB
+
 mybatis-plus:
   configuration:
     log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
     map-underscore-to-camel-case: true
-    cache-enabled: true
   global-config:
     db-config:
       id-type: auto

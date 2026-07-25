@@ -12,7 +12,7 @@ import lombok.Data;
 public class CommentCreateReq {
 
     @NotBlank
-    @Pattern(regexp = "product|store|activity", message = "targetType 只能是 product/store/activity")
+    @Pattern(regexp = "PRODUCT|STORE|ACTIVITY", message = "targetType 只能是 PRODUCT/STORE/ACTIVITY")
     private String targetType;
 
     @NotNull
@@ -23,6 +23,7 @@ public class CommentCreateReq {
     @Size(max = 500, message = "评价内容不能超过500字")
     private String content;
 
+    /** 修复 I21：DTO 字段名与实体/DB 对齐，统一用 score */
     @Min(value = 1, message = "评分最小1") @Max(value = 5, message = "评分最大5")
-    private Integer rating;
+    private Integer score;
 }

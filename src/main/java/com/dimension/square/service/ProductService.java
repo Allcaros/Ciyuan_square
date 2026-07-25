@@ -25,6 +25,4 @@ public interface ProductService {
                                 Integer page, Integer size);
 
     ProductVO detail(Long id, Long userId);
-
-    void favorite(Long id, Long userId);
 }

@@ -1,5 +1,6 @@
 package com.dimension.square.vo;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import lombok.Data;
@@ -17,6 +18,10 @@ public class UserVO {
     private String email;
     private String phone;
     private Integer gender;
+    /** 个人简介（v2 扩展） */
+    private String bio;
+    /** 生日（v2 扩展） */
+    private LocalDate birthday;
     private LocalDateTime lastLoginTime;
     private LocalDateTime createTime;
 

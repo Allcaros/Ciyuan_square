@@ -1,6 +1,5 @@
 package com.dimension.square.controller;
 
-import com.dimension.square.annotation.RequireLogin;
 import com.dimension.square.common.PageResult;
 import com.dimension.square.common.Result;
 import com.dimension.square.service.ProductService;
@@ -14,7 +13,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -52,13 +50,5 @@ public class ProductController {
     @Operation(summary = "商品详情")
     public Result<ProductVO> detail(@PathVariable Long id) {
         return Result.success(productService.detail(id, UserContext.getUserId()));
-    }
-
-    @PostMapping("/{id}/favorite")
-    @RequireLogin
-    @Operation(summary = "收藏商品")
-    public Result<Void> favorite(@PathVariable Long id) {
-        productService.favorite(id, UserContext.getUserId());
-        return Result.success();
     }
 }

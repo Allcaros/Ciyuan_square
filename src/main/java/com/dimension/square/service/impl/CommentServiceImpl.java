@@ -23,7 +23,7 @@ public class CommentServiceImpl implements CommentService {
         vo.setTargetType(req.getTargetType());
         vo.setTargetId(req.getTargetId());
         vo.setContent(req.getContent());
-        vo.setRating(req.getRating());
+        vo.setScore(req.getScore());
         vo.setCreatedAt(LocalDateTime.now());
         return vo;
     }

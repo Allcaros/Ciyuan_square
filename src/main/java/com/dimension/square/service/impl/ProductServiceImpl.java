@@ -2,7 +2,9 @@ package com.dimension.square.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.dimension.square.common.BizException;
 import com.dimension.square.common.PageResult;
+import com.dimension.square.common.ResultCode;
 import com.dimension.square.entity.Ip;
 import com.dimension.square.entity.Product;
 import com.dimension.square.entity.Store;
@@ -68,6 +70,13 @@ public class ProductServiceImpl implements ProductService {
             String kw = keyword.trim();
             wrapper.and(w -> w.like(Product::getName, kw)
                     .or().like(Product::getDescription, kw));
+        }
+        // 类型筛选（B3/I15：DB 无 type 列，按商品名 LIKE 匹配中文关键词）
+        if (type != null && !type.isEmpty() && !"全部".equals(type)) {
+            String cnKeyword = typeToCnKeyword(type);
+            if (cnKeyword != null) {
+                wrapper.like(Product::getName, cnKeyword);
+            }
         }
         // IP 筛选：先查 ipId，再用 ipId 过滤
         if (ipName != null && !ipName.trim().isEmpty() && !"全部".equals(ipName)) {
@@ -143,10 +152,13 @@ public class ProductServiceImpl implements ProductService {
 
         // 2. 查 DB
         Product product = productMapper.selectById(id);
-        if (product == null) return null;
+        if (product == null) {
+            // 修复 I12：资源不存在抛 404 而非返回 null
+            throw new BizException(ResultCode.NOT_FOUND);
+        }
         if (product.getStatus() == null || product.getStatus() != 1) {
             log.info("商品{}已下架", id);
-            return null;
+            throw new BizException(ResultCode.RESOURCE_OFFLINE, "商品已下架");
         }
 
         ProductVO vo = toVO(product);
@@ -158,12 +170,6 @@ public class ProductServiceImpl implements ProductService {
         writeCache(cacheKey, vo, DETAIL_TTL_MIN);
 
         return vo;
-    }
-
-    @Override
-    public void favorite(Long id, Long userId) {
-        // 已废弃：收藏统一走 UserServiceImpl.addFavorite
-        log.warn("ProductServiceImpl.favorite 已废弃，请用 UserService.addFavorite");
     }
 
     // ============ 私有方法 ============
@@ -188,6 +194,24 @@ public class ProductServiceImpl implements ProductService {
         vo.setTag(deriveTag(p));
         vo.setStockStatus(deriveStockStatus(p));
         return vo;
+    }
+
+    /**
+     * 修复 B3/I15：前端 type 枚举 → 商品名中文关键词映射
+     * DB 无 type 列，用名称 LIKE 近似匹配（ponytail：不建表不扩字段）
+     */
+    private String typeToCnKeyword(String type) {
+        if (type == null) return null;
+        return switch (type) {
+            case "figure" -> "手办";
+            case "badge" -> "徽章";
+            case "standee" -> "立牌";
+            case "plush" -> "毛绒";
+            case "bag" -> "痛包";
+            case "cosplay" -> "cos";
+            case "blindbox" -> "盲盒";
+            default -> null;
+        };
     }
 
     private String deriveTag(Product p) {

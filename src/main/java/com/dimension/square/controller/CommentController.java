@@ -7,6 +7,7 @@ import com.dimension.square.dto.CommentCreateReq;
 import com.dimension.square.service.CommentService;
 import com.dimension.square.util.UserContext;
 import com.dimension.square.vo.CommentVO;
+import io.swagger.v3.oas.annotations.Hidden;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -20,6 +21,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+@Hidden
 @RestController
 @RequestMapping("/api/comments")
 @RequiredArgsConstructor
