@@ -7,7 +7,21 @@ spring:
   application:
     name: square
 
-#注意数据库密码和端口
+  # Spring AI - 通义千问（百炼 OpenAI 兼容协议）
+  ai:
+    openai:
+      api-key: ${LLM_API_KEY:sk-ws-H.EIDDDXX.Ay24.MEUCIEVe81LDqtMJDMGXlsV9SYRboO3g7nkfKdJLi_yklRviAiEA78e4maxZU0TNj47IUOmxO-kbiuTCGxALW8OHCM4yc2s}
+      base-url: ${LLM_BASE_URL:https://ws-9kj1429jxkjg6l5q.cn-beijing.maas.aliyuncs.com/compatible-mode}
+      chat:
+        options:
+          # 当前主模型：qwen3.5-ocr（qwen3.7-flash 免费额度已耗尽，切换至此）
+          # 如需切回 qwen3.7-flash，注释下一行、放开下面注释即可
+          model: ${LLM_MODEL:qwen3.5-ocr}
+          # model: ${LLM_MODEL:qwen3.7-flash-2026-07-15}
+          temperature: 0.7
+          max-tokens: 400
+
+  # 数据库（注意密码和端口）
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
     url: jdbc:mysql://127.0.0.1:3306/square_dimension?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
@@ -21,7 +35,7 @@ spring:
       connection-timeout: 20000
       pool-name: SquareHikariCP
 
-# Redis 端口：6379
+  # Redis
   data:
     redis:
       host: 127.0.0.1
@@ -53,6 +67,19 @@ spring:
     multipart:
       max-file-size: 2MB
       max-request-size: 5MB
+
+# 小次 Agent 配置
+xiaoci:
+  # LLM 调用超时（秒）：超时后降级到兜底
+  llm-timeout-seconds: 8
+  # 单用户限流：每分钟最多消息数
+  rate-limit-per-minute: 10
+  # 全局并发 LLM 调用数
+  llm-max-concurrent: 5
+  # 会话历史保留轮数（1 轮 = 1 问 1 答 = 2 条消息）
+  history-max-rounds: 10
+  # 会话历史 TTL（分钟）
+  history-ttl-minutes: 30
 
 mybatis-plus:
   configuration:
