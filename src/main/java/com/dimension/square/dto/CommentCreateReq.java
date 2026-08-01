@@ -1,6 +1,5 @@
 package com.dimension.square.dto;
 
-import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -8,11 +7,17 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
 
+/**
+ * 发表评论请求
+ * tag: 梗评标签，必填，枚举校验
+ * parentId: 0/null=根评论，非0=回复
+ * replyToUserId: 回复某人时传（@某人）
+ */
 @Data
 public class CommentCreateReq {
 
     @NotBlank
-    @Pattern(regexp = "PRODUCT|STORE|ACTIVITY", message = "targetType 只能是 PRODUCT/STORE/ACTIVITY")
+    @Pattern(regexp = "PRODUCT|ACTIVITY|STORE", message = "targetType 只能是 PRODUCT/ACTIVITY/STORE")
     private String targetType;
 
     @NotNull
@@ -20,10 +25,16 @@ public class CommentCreateReq {
     private Long targetId;
 
     @NotBlank
-    @Size(max = 500, message = "评价内容不能超过500字")
+    @Size(max = 200, message = "评论内容不能超过200字")
     private String content;
 
-    /** 修复 I21：DTO 字段名与实体/DB 对齐，统一用 score */
-    @Min(value = 1, message = "评分最小1") @Max(value = 5, message = "评分最大5")
-    private Integer score;
+    @NotBlank
+    @Pattern(regexp = "夯|顶级|乐|NPC|寄|拉完了", message = "tag 只能是 夯/顶级/乐/NPC/寄/拉完了")
+    private String tag;
+
+    /** 父评论ID, 0/null=根评论 */
+    private Long parentId;
+
+    /** 被@回复人ID，回复时传 */
+    private Long replyToUserId;
 }

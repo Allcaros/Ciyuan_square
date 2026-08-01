@@ -66,7 +66,15 @@ public class WebMvcConfig implements WebMvcConfigurer {
         registry.addResourceHandler("/assets/**")
                 .addResourceLocations("classpath:/static/assets/");
 
-        // 4. SPA 路由兜底：非静态资源请求统一返回 index.html
+        // 4. Knife4j / Swagger 静态资源（必须在 /** 兜底之前注册，否则会被 SPA 兜底吞掉返回 index.html）
+        registry.addResourceHandler("/doc.html")
+                .addResourceLocations("classpath:/META-INF/resources/");
+        registry.addResourceHandler("/webjars/**")
+                .addResourceLocations("classpath:/META-INF/resources/webjars/");
+        registry.addResourceHandler("/favicon.ico")
+                .addResourceLocations("classpath:/META-INF/resources/");
+
+        // 5. SPA 路由兜底：非静态资源请求统一返回 index.html
         //    注意：/api/** 会优先匹配 Controller，不会走到这里
         registry.addResourceHandler("/**")
                 .addResourceLocations("classpath:/static/")

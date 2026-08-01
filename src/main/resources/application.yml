@@ -14,10 +14,8 @@ spring:
       base-url: ${LLM_BASE_URL:https://ws-9kj1429jxkjg6l5q.cn-beijing.maas.aliyuncs.com/compatible-mode}
       chat:
         options:
-          # 当前主模型：qwen3.5-ocr（qwen3.7-flash 免费额度已耗尽，切换至此）
-          # 如需切回 qwen3.7-flash，注释下一行、放开下面注释即可
-          model: ${LLM_MODEL:qwen3.5-ocr}
-          # model: ${LLM_MODEL:qwen3.7-flash-2026-07-15}
+          # 当前主模型：qwen3.7-max（对话模型，遵循 system prompt，不输出 JSON 噪音）
+          model: ${LLM_MODEL:qwen3.7-max-2026-05-17}
           temperature: 0.7
           max-tokens: 400
 
