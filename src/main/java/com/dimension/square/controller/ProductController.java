@@ -34,15 +34,15 @@ public class ProductController {
     public Result<PageResult<ProductVO>> list(
             @Parameter(description = "搜索关键词（商品名称/IP名称）") @RequestParam(required = false) String keyword,
             @Parameter(description = "分类 Tab（关注/推荐/手办/娃衣/谷圈/潮玩）") @RequestParam(required = false) String category,
-            @Parameter(description = "IP 名称（全部/原神/初音未来/...）") @RequestParam(required = false) String ipName,
-            @Parameter(description = "商品类型（figure/badge/standee/plush/bag/cosplay/blindbox）") @RequestParam(required = false) String type,
+            @Parameter(description = "IP 名称列表（逗号分隔，多选或关系）") @RequestParam(required = false) String ipNames,
+            @Parameter(description = "商品类型列表（figure/badge/standee/plush/bag/cosplay/blindbox，逗号分隔，多选或关系）") @RequestParam(required = false) String types,
             @Parameter(description = "库存状态（in_stock/preorder/low_stock/out_of_stock）") @RequestParam(required = false) String stockStatus,
             @Parameter(description = "是否限定 true/false") @RequestParam(required = false) Boolean isLimited,
             @Parameter(description = "商家 ID（筛选某店铺的商品）") @RequestParam(required = false) Long storeId,
             @Parameter(description = "排序：default/sales/price_asc/price_desc/latest") @RequestParam(required = false) String sort,
             @Parameter(description = "页码（从1开始）") @RequestParam(defaultValue = "1") Integer page,
             @Parameter(description = "每页条数") @RequestParam(defaultValue = "10") @Max(value = 100, message = "每页条数不能超过100") Integer size) {
-        return Result.success(productService.list(keyword, category, ipName, type, stockStatus,
+        return Result.success(productService.list(keyword, category, ipNames, types, stockStatus,
                 isLimited, storeId, sort, page, size));
     }
 

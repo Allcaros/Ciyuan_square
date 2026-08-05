@@ -31,9 +31,6 @@ public class Product {
     @TableField("ip_id")
     private Long ipId;
 
-    @TableField("category_id")
-    private Long categoryId;
-
     @TableField("store_id")
     private Long storeId;
 

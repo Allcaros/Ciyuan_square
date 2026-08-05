@@ -17,6 +17,7 @@ import com.dimension.square.mapper.ProductMapper;
 import com.dimension.square.mapper.StoreMapper;
 import com.dimension.square.mapper.UserActivitySignupMapper;
 import com.dimension.square.service.ActivityService;
+import com.dimension.square.service.NotificationService;
 import com.dimension.square.util.RedisUtil;
 import com.dimension.square.vo.ActivityVO;
 import com.dimension.square.vo.ProductVO;
@@ -53,6 +54,7 @@ public class ActivityServiceImpl implements ActivityService {
     private final ProductMapper productMapper;
     private final UserActivitySignupMapper userActivitySignupMapper;
     private final RedisUtil redisUtil;
+    private final NotificationService notificationService;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     // ============ 缓存常量 ============
@@ -62,12 +64,12 @@ public class ActivityServiceImpl implements ActivityService {
     private static final long DETAIL_TTL_MIN = 30;
 
     @Override
-    public PageResult<ActivityVO> list(String type, String keyword, String date, Long storeId,
+    public PageResult<ActivityVO> list(String type, String keyword, String dates, Long storeId,
                                         Integer page, Integer size) {
-        log.info("活动列表查询: type={}, keyword={}, date={}, storeId={}", type, keyword, date, storeId);
+        log.info("活动列表查询: type={}, keyword={}, dates={}, storeId={}", type, keyword, dates, storeId);
 
         // 1. 读缓存
-        String cacheKey = buildListCacheKey(type, keyword, date, storeId, page, size);
+        String cacheKey = buildListCacheKey(type, keyword, dates, storeId, page, size);
         PageResult<ActivityVO> cached = readCache(cacheKey, PageResult.class);
         if (cached != null) return cached;
 
@@ -86,14 +88,31 @@ public class ActivityServiceImpl implements ActivityService {
                     .or().like(Activity::getSubtitle, kw)
                     .or().like(Activity::getDescription, kw));
         }
-        // 日期筛选：活动时间范围与选中日期有交集
-        if (date != null && !date.isEmpty()) {
-            try {
-                LocalDate selected = LocalDate.parse(date);
-                wrapper.le(Activity::getStartTime, selected.atTime(23, 59, 59))
-                        .ge(Activity::getEndTime, selected.atStartOfDay());
-            } catch (Exception e) {
-                log.warn("日期筛选格式异常, date={}", date, e);
+        // 日期筛选（多选或关系）：活动时间范围与任一选中日期有交集即命中
+        if (dates != null && !dates.trim().isEmpty()) {
+            List<LocalDate> parsed = new ArrayList<>();
+            for (String s : dates.split(",")) {
+                String t = s.trim();
+                if (t.isEmpty()) continue;
+                try {
+                    parsed.add(LocalDate.parse(t));
+                } catch (Exception e) {
+                    log.warn("日期筛选格式异常, 跳过: {}", t);
+                }
+            }
+            if (!parsed.isEmpty()) {
+                wrapper.and(w -> {
+                    for (int i = 0; i < parsed.size(); i++) {
+                        LocalDate d = parsed.get(i);
+                        if (i == 0) {
+                            w.le(Activity::getStartTime, d.atTime(23, 59, 59))
+                                    .ge(Activity::getEndTime, d.atStartOfDay());
+                        } else {
+                            w.or().le(Activity::getStartTime, d.atTime(23, 59, 59))
+                                    .ge(Activity::getEndTime, d.atStartOfDay());
+                        }
+                    }
+                });
             }
         }
         // 商家关联筛选：反查 activity_store 中包含 storeId 的 activityId
@@ -363,6 +382,9 @@ public class ActivityServiceImpl implements ActivityService {
             userActivitySignupMapper.insert(signup);
             // 报名计数 +1
             activityMapper.updateSignupCount(id, 1);
+            // 报名成功通知（仅首次报名触发，合并预约日期不重复通知）
+            Activity activity = activityMapper.selectById(id);
+            notificationService.notifySignup(userId, activity);
         } else {
             UserActivitySignup upd = new UserActivitySignup();
             upd.setId(exist.getId());
@@ -406,6 +428,9 @@ public class ActivityServiceImpl implements ActivityService {
             activityMapper.updateSignupCount(id, -1);
             // 清除活动详情缓存
             evictDetailCache(id);
+            // 取消报名通知
+            Activity activity = activityMapper.selectById(id);
+            notificationService.notifySignupCancel(userId, activity);
         }
     }
 
@@ -441,12 +466,12 @@ public class ActivityServiceImpl implements ActivityService {
      * 示例：activity:list:p1:s10
      *       activity:list:type:快闪:p1:s10
      */
-    private String buildListCacheKey(String type, String keyword, String date, Long storeId,
+    private String buildListCacheKey(String type, String keyword, String dates, Long storeId,
                                       Integer page, Integer size) {
         StringBuilder sb = new StringBuilder(CACHE_LIST_PREFIX);
         if (type != null && !type.isEmpty()) sb.append("type:").append(type).append(":");
         if (keyword != null && !keyword.trim().isEmpty()) sb.append("kw:").append(keyword.trim()).append(":");
-        if (date != null && !date.isEmpty()) sb.append("date:").append(date).append(":");
+        if (dates != null && !dates.trim().isEmpty()) sb.append("dates:").append(dates.trim()).append(":");
         if (storeId != null) sb.append("store:").append(storeId).append(":");
         sb.append("p").append(page == null ? 1 : page).append(":s").append(size == null ? 10 : size);
         return sb.toString();

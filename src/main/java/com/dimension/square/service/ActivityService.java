@@ -12,12 +12,12 @@ public interface ActivityService {
      *
      * @param type    活动类型（快闪/宅舞/签售/市集/观影/展览/庆典），为空查全部
      * @param keyword 搜索关键词（活动名/IP名），为空不筛选
-     * @param date    日期筛选 yyyy-MM-dd，为空不筛选
+     * @param dates   日期列表（yyyy-MM-dd，逗号分隔，多选或关系），为空不筛选
      * @param storeId 商家 ID（反查参与该商家的活动），为空不筛选
      * @param page    当前页
      * @param size    每页条数
      */
-    PageResult<ActivityVO> list(String type, String keyword, String date, Long storeId,
+    PageResult<ActivityVO> list(String type, String keyword, String dates, Long storeId,
                                  Integer page, Integer size);
 
     ActivityVO detail(Long id, Long userId);

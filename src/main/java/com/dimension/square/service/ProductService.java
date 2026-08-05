@@ -10,8 +10,8 @@ public interface ProductService {
      *
      * @param keyword     搜索关键词
      * @param category    分类 Tab
-     * @param ipName      IP 名称
-     * @param type        商品类型
+     * @param ipNames     IP 名称列表（逗号分隔，多选或关系）
+     * @param types       商品类型列表（逗号分隔，多选或关系）
      * @param stockStatus 库存状态
      * @param isLimited   是否限定
      * @param storeId     商家 ID
@@ -20,7 +20,7 @@ public interface ProductService {
      * @param size        每页条数
      * @return 分页结果
      */
-    PageResult<ProductVO> list(String keyword, String category, String ipName, String type,
+    PageResult<ProductVO> list(String keyword, String category, String ipNames, String types,
                                 String stockStatus, Boolean isLimited, Long storeId, String sort,
                                 Integer page, Integer size);
 

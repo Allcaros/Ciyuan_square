@@ -2,8 +2,10 @@ package com.dimension.square.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.dimension.square.common.PageResult;
+import com.dimension.square.entity.Activity;
 import com.dimension.square.entity.Banner;
 import com.dimension.square.entity.News;
+import com.dimension.square.mapper.ActivityMapper;
 import com.dimension.square.mapper.BannerMapper;
 import com.dimension.square.mapper.NewsMapper;
 import com.dimension.square.service.ActivityService;
@@ -41,6 +43,7 @@ public class RecommendServiceImpl implements RecommendService {
 
     private final BannerMapper bannerMapper;
     private final NewsMapper newsMapper;
+    private final ActivityMapper activityMapper;
     private final ActivityService activityService;
     private final ProductService productService;
     private final StoreService storeService;
@@ -84,13 +87,50 @@ public class RecommendServiceImpl implements RecommendService {
 
     // ============ 数据加载方法 ============
 
-    /** 加载 Banner 轮播图（status=1，按 sort_order 升序） */
+    /**
+     * 加载 Banner 轮播图（status=1）
+     * 方案 A：自动过滤已过期活动
+     * - link_type=activity 的 banner 关联活动 end_time 过滤
+     * - 排序：进行中 > 即将开始 > 已结束(理论上已被过滤)
+     * - 已结束活动的 banner 自动隐藏，活动时间改了 5min 缓存过期后自动生效
+     */
     private List<BannerVO> loadBanners() {
         List<Banner> banners = bannerMapper.selectList(
                 new LambdaQueryWrapper<Banner>()
                         .eq(Banner::getStatus, 1)
                         .orderByAsc(Banner::getSortOrder));
-        return banners.stream().map(this::toBannerVO).collect(Collectors.toList());
+        java.time.LocalDateTime now = java.time.LocalDateTime.now();
+        List<BannerVO> ongoing = new ArrayList<>();
+        List<BannerVO> upcoming = new ArrayList<>();
+        List<BannerVO> others = new ArrayList<>();
+        for (Banner b : banners) {
+            BannerVO vo = toBannerVO(b);
+            // 活动类型 banner 检查 end_time,已结束的跳过
+            if ("activity".equals(b.getLinkType()) && b.getTargetId() != null) {
+                try {
+                    Activity act = activityMapper.selectById(b.getTargetId());
+                    if (act == null || act.getEndTime() == null || act.getEndTime().isBefore(now)) {
+                        continue; // 活动已结束或不存在,跳过
+                    }
+                    if (act.getStartTime() != null && act.getStartTime().isAfter(now)) {
+                        upcoming.add(vo);
+                    } else {
+                        ongoing.add(vo);
+                    }
+                } catch (Exception e) {
+                    log.warn("Banner 关联活动查询失败 bannerId={} targetId={}", b.getId(), b.getTargetId(), e);
+                    others.add(vo);
+                }
+            } else {
+                others.add(vo);
+            }
+        }
+        // 合并：进行中 > 即将开始 > 其他
+        List<BannerVO> result = new ArrayList<>(ongoing.size() + upcoming.size() + others.size());
+        result.addAll(ongoing);
+        result.addAll(upcoming);
+        result.addAll(others);
+        return result;
     }
 
     /** 加载资讯快报（status=1，按 sort_order 升序） */

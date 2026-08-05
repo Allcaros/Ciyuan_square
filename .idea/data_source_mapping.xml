@@ -2,6 +2,10 @@
 <project version="4">
   <component name="DataSourcePerFileMappings">
     <file url="file://$APPLICATION_CONFIG_DIR$/consoles/db/db622dfd-3452-4ea9-b03a-ee7318dd0edb/console.sql" value="db622dfd-3452-4ea9-b03a-ee7318dd0edb" />
+    <file url="file://$APPLICATION_CONFIG_DIR$/consoles/db/db622dfd-3452-4ea9-b03a-ee7318dd0edb/console_1.sql" value="db622dfd-3452-4ea9-b03a-ee7318dd0edb" />
+    <file url="file://$PROJECT_DIR$/src/main/resources/sql/migration_v4_news_data_only.sql" value="db622dfd-3452-4ea9-b03a-ee7318dd0edb" />
+    <file url="file://$PROJECT_DIR$/src/main/resources/sql/migration_v4_news_enrich.sql" value="db622dfd-3452-4ea9-b03a-ee7318dd0edb" />
+    <file url="file://$PROJECT_DIR$/src/main/resources/sql/migration_v5_banner_update.sql" value="db622dfd-3452-4ea9-b03a-ee7318dd0edb" />
     <file url="file://$PROJECT_DIR$/src/main/resources/sql/seed_comment.sql" value="db622dfd-3452-4ea9-b03a-ee7318dd0edb" />
     <file url="file://$PROJECT_DIR$/src/main/resources/sql/seed_new_products.sql" value="db622dfd-3452-4ea9-b03a-ee7318dd0edb" />
     <file url="file://$PROJECT_DIR$/src/main/resources/sql/sql_up/migration_v3_comment.sql" value="db622dfd-3452-4ea9-b03a-ee7318dd0edb" />

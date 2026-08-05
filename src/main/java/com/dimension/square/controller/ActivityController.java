@@ -8,6 +8,7 @@ import com.dimension.square.service.ActivityService;
 import com.dimension.square.util.UserContext;
 import com.dimension.square.vo.ActivityVO;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -37,11 +38,11 @@ public class ActivityController {
     public Result<PageResult<ActivityVO>> list(
             @RequestParam(required = false) String type,
             @RequestParam(required = false) String keyword,
-            @RequestParam(required = false) String date,
+            @Parameter(description = "日期列表（yyyy-MM-dd，逗号分隔，多选或关系）") @RequestParam(required = false) String dates,
             @RequestParam(required = false) Long storeId,
             @RequestParam(defaultValue = "1") Integer page,
             @RequestParam(defaultValue = "10") @Max(value = 100, message = "每页条数不能超过100") Integer size) {
-        return Result.success(activityService.list(type, keyword, date, storeId, page, size));
+        return Result.success(activityService.list(type, keyword, dates, storeId, page, size));
     }
 
     @GetMapping("/dates")

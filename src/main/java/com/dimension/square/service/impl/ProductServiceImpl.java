@@ -19,6 +19,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -49,14 +50,14 @@ public class ProductServiceImpl implements ProductService {
     private static final long DETAIL_TTL_MIN = 30;
 
     @Override
-    public PageResult<ProductVO> list(String keyword, String category, String ipName, String type,
+    public PageResult<ProductVO> list(String keyword, String category, String ipNames, String types,
                                        String stockStatus, Boolean isLimited, Long storeId, String sort,
                                        Integer page, Integer size) {
-        log.info("商品列表查询: keyword={}, ipName={}, type={}, storeId={}, sort={}",
-                keyword, ipName, type, storeId, sort);
+        log.info("商品列表查询: keyword={}, ipNames={}, types={}, storeId={}, sort={}",
+                keyword, ipNames, types, storeId, sort);
 
         // 1. 读缓存
-        String cacheKey = buildListCacheKey(keyword, category, ipName, type, stockStatus,
+        String cacheKey = buildListCacheKey(keyword, category, ipNames, types, stockStatus,
                 isLimited, storeId, sort, page, size);
         PageResult<ProductVO> cached = readCache(cacheKey, PageResult.class);
         if (cached != null) return cached;
@@ -71,23 +72,40 @@ public class ProductServiceImpl implements ProductService {
             wrapper.and(w -> w.like(Product::getName, kw)
                     .or().like(Product::getDescription, kw));
         }
-        // 类型筛选（B3/I15：DB 无 type 列，按商品名 LIKE 匹配中文关键词）
-        if (type != null && !type.isEmpty() && !"全部".equals(type)) {
-            String cnKeyword = typeToCnKeyword(type);
-            if (cnKeyword != null) {
-                wrapper.like(Product::getName, cnKeyword);
+        // 类型筛选（B3/I15：DB 无 type 列，按商品名 LIKE 匹配中文关键词；多选用 OR 连接）
+        if (types != null && !types.trim().isEmpty()) {
+            List<String> cnKeywords = Arrays.stream(types.split(","))
+                    .map(String::trim)
+                    .filter(s -> !s.isEmpty() && !"全部".equals(s))
+                    .map(this::typeToCnKeyword)
+                    .filter(java.util.Objects::nonNull)
+                    .collect(Collectors.toList());
+            if (!cnKeywords.isEmpty()) {
+                wrapper.and(w -> {
+                    for (int i = 0; i < cnKeywords.size(); i++) {
+                        if (i == 0) w.like(Product::getName, cnKeywords.get(i));
+                        else w.or().like(Product::getName, cnKeywords.get(i));
+                    }
+                });
             }
         }
-        // IP 筛选：先查 ipId，再用 ipId 过滤
-        if (ipName != null && !ipName.trim().isEmpty() && !"全部".equals(ipName)) {
-            Ip ip = ipMapper.selectOne(new LambdaQueryWrapper<Ip>().eq(Ip::getName, ipName.trim()));
-            if (ip == null) {
-                // IP 不存在，返回空
-                return PageResult.of(List.of(), 0L,
-                        page == null ? 1L : page.longValue(),
-                        size == null ? 10L : size.longValue());
+        // IP 筛选（多选或关系）：先批量查 ipId，再用 IN 过滤
+        if (ipNames != null && !ipNames.trim().isEmpty()) {
+            List<String> nameList = Arrays.stream(ipNames.split(","))
+                    .map(String::trim)
+                    .filter(s -> !s.isEmpty() && !"全部".equals(s))
+                    .collect(Collectors.toList());
+            if (!nameList.isEmpty()) {
+                List<Ip> ips = ipMapper.selectList(new LambdaQueryWrapper<Ip>().in(Ip::getName, nameList));
+                if (ips.isEmpty()) {
+                    // IP 全部不存在，返回空
+                    return PageResult.of(List.of(), 0L,
+                            page == null ? 1L : page.longValue(),
+                            size == null ? 10L : size.longValue());
+                }
+                List<Long> ipIds = ips.stream().map(Ip::getId).collect(Collectors.toList());
+                wrapper.in(Product::getIpId, ipIds);
             }
-            wrapper.eq(Product::getIpId, ip.getId());
         }
         // 库存状态筛选
         if (stockStatus != null && !stockStatus.isEmpty() && !"全部".equals(stockStatus)) {
@@ -317,14 +335,14 @@ public class ProductServiceImpl implements ProductService {
 
     // ============ 缓存辅助 ============
 
-    private String buildListCacheKey(String keyword, String category, String ipName, String type,
+    private String buildListCacheKey(String keyword, String category, String ipNames, String types,
                                       String stockStatus, Boolean isLimited, Long storeId, String sort,
                                       Integer page, Integer size) {
         StringBuilder sb = new StringBuilder(CACHE_LIST_PREFIX);
         if (keyword != null && !keyword.trim().isEmpty()) sb.append("kw:").append(keyword.trim()).append(":");
         if (category != null && !category.isEmpty()) sb.append("cat:").append(category).append(":");
-        if (ipName != null && !ipName.trim().isEmpty() && !"全部".equals(ipName)) sb.append("ip:").append(ipName.trim()).append(":");
-        if (type != null && !type.isEmpty() && !"全部".equals(type)) sb.append("type:").append(type).append(":");
+        if (ipNames != null && !ipNames.trim().isEmpty()) sb.append("ip:").append(ipNames.trim()).append(":");
+        if (types != null && !types.trim().isEmpty()) sb.append("type:").append(types.trim()).append(":");
         if (stockStatus != null && !stockStatus.isEmpty() && !"全部".equals(stockStatus)) sb.append("stock:").append(stockStatus).append(":");
         if (isLimited != null && isLimited) sb.append("limited:");
         if (storeId != null) sb.append("store:").append(storeId).append(":");
