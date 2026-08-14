@@ -34,15 +34,16 @@ public class ActivityController {
     private final ActivityService activityService;
 
     @GetMapping
-    @Operation(summary = "活动列表（支持类型筛选、关键词搜索、日期筛选、商家关联筛选）")
+    @Operation(summary = "活动列表（支持类型筛选、关键词搜索、日期筛选、商家关联筛选、排序）")
     public Result<PageResult<ActivityVO>> list(
             @RequestParam(required = false) String type,
             @RequestParam(required = false) String keyword,
             @Parameter(description = "日期列表（yyyy-MM-dd，逗号分隔，多选或关系）") @RequestParam(required = false) String dates,
             @RequestParam(required = false) Long storeId,
+            @Parameter(description = "排序：heat=热度（默认），time=时间优先，latest=最新发布") @RequestParam(required = false) String sort,
             @RequestParam(defaultValue = "1") Integer page,
             @RequestParam(defaultValue = "10") @Max(value = 100, message = "每页条数不能超过100") Integer size) {
-        return Result.success(activityService.list(type, keyword, dates, storeId, page, size));
+        return Result.success(activityService.list(type, keyword, dates, storeId, sort, page, size));
     }
 
     @GetMapping("/dates")
@@ -74,9 +75,11 @@ public class ActivityController {
 
     @DeleteMapping("/{id}/signup")
     @RequireLogin
-    @Operation(summary = "取消活动报名（回减 signup_count，修复 B6/I1）")
-    public Result<Void> cancelSignup(@PathVariable Long id) {
-        activityService.cancelSignup(id, UserContext.getUserId());
+    @Operation(summary = "取消活动报名（支持部分取消指定日期，回减 signup_count，修复 B6/I1）")
+    public Result<Void> cancelSignup(@PathVariable Long id,
+                                      @RequestBody(required = false) SignupReq req) {
+        activityService.cancelSignup(id, UserContext.getUserId(),
+                req == null ? null : req.getDates());
         return Result.success();
     }
 }

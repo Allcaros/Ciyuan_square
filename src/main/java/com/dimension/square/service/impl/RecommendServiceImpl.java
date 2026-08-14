@@ -155,7 +155,7 @@ public class RecommendServiceImpl implements RecommendService {
     /** 加载热门活动（按热度降序取前 6） */
     private List<ActivityVO> loadHotActivities() {
         PageResult<ActivityVO> page = activityService.list(
-                null, null, null, null, 1, 6);
+                null, null, null, null, "heat", 1, 6);
         return page.getRecords();
     }
 

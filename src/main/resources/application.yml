@@ -7,15 +7,15 @@ spring:
   application:
     name: square
 
-  # Spring AI - 通义千问（百炼 OpenAI 兼容协议）
+  # Spring AI - DeepSeek（OpenAI 兼容协议）
   ai:
     openai:
-      api-key: ${LLM_API_KEY:sk-ws-H.EIDDDXX.Ay24.MEUCIEVe81LDqtMJDMGXlsV9SYRboO3g7nkfKdJLi_yklRviAiEA78e4maxZU0TNj47IUOmxO-kbiuTCGxALW8OHCM4yc2s}
-      base-url: ${LLM_BASE_URL:https://ws-9kj1429jxkjg6l5q.cn-beijing.maas.aliyuncs.com/compatible-mode}
+      api-key: ${LLM_API_KEY:sk-b96747f43ace4ab5a4bed14086dc5fdf}
+      base-url: ${LLM_BASE_URL:https://api.deepseek.com}
       chat:
         options:
-          # 当前主模型：qwen3.7-max（对话模型，遵循 system prompt，不输出 JSON 噪音）
-          model: ${LLM_MODEL:qwen3.7-max-2026-05-17}
+          # DeepSeek-V3，支持 function calling（工具调用）
+          model: ${LLM_MODEL:deepseek-chat}
           temperature: 0.7
           max-tokens: 400
 

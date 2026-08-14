@@ -64,12 +64,12 @@ public class ActivityServiceImpl implements ActivityService {
     private static final long DETAIL_TTL_MIN = 30;
 
     @Override
-    public PageResult<ActivityVO> list(String type, String keyword, String dates, Long storeId,
+    public PageResult<ActivityVO> list(String type, String keyword, String dates, Long storeId, String sort,
                                         Integer page, Integer size) {
-        log.info("活动列表查询: type={}, keyword={}, dates={}, storeId={}", type, keyword, dates, storeId);
+        log.info("活动列表查询: type={}, keyword={}, dates={}, storeId={}, sort={}", type, keyword, dates, storeId, sort);
 
         // 1. 读缓存
-        String cacheKey = buildListCacheKey(type, keyword, dates, storeId, page, size);
+        String cacheKey = buildListCacheKey(type, keyword, dates, storeId, sort, page, size);
         PageResult<ActivityVO> cached = readCache(cacheKey, PageResult.class);
         if (cached != null) return cached;
 
@@ -132,8 +132,15 @@ public class ActivityServiceImpl implements ActivityService {
             wrapper.in(Activity::getId, activityIds);
         }
 
-        // 排序：按热度降序
-        wrapper.orderByDesc(Activity::getHeatScore);
+        // 排序：heat=热度降序（默认），time=开始时间升序，latest=创建时间降序
+        if ("time".equalsIgnoreCase(sort)) {
+            wrapper.orderByAsc(Activity::getStartTime);
+        } else if ("latest".equalsIgnoreCase(sort)) {
+            wrapper.orderByDesc(Activity::getCreateTime);
+        } else {
+            // heat 默认
+            wrapper.orderByDesc(Activity::getHeatScore);
+        }
 
         // 3. DB 分页
         int p = page == null || page < 1 ? 1 : page;
@@ -414,24 +421,51 @@ public class ActivityServiceImpl implements ActivityService {
 
     /**
      * 修复 B6/I1：取消活动报名
-     * delete + signup_count-1 + 清详情缓存，事务保证原子
+     * - dates 为 null 或空：删除整条报名记录，signup_count-1
+     * - dates 非空：仅移除指定日期，剩余日期保留；若移除后无剩余则删除记录并 -1
+     * 事务保证原子，清详情缓存
      */
     @Override
     @Transactional
-    public void cancelSignup(Long id, Long userId) {
-        log.info("用户{}取消活动{}报名", userId, id);
-        int deleted = userActivitySignupMapper.delete(new LambdaQueryWrapper<UserActivitySignup>()
-                .eq(UserActivitySignup::getUserId, userId)
-                .eq(UserActivitySignup::getActivityId, id));
-        if (deleted > 0) {
-            // 回减报名计数
+    public void cancelSignup(Long id, Long userId, List<String> dates) {
+        log.info("用户{}取消活动{}报名, dates={}", userId, id, dates);
+        UserActivitySignup exist = userActivitySignupMapper.selectOne(
+                new LambdaQueryWrapper<UserActivitySignup>()
+                        .eq(UserActivitySignup::getUserId, userId)
+                        .eq(UserActivitySignup::getActivityId, id));
+        if (exist == null) {
+            return;
+        }
+
+        // 全量取消：直接删除整条记录并 -1
+        if (dates == null || dates.isEmpty()) {
+            userActivitySignupMapper.deleteById(exist.getId());
             activityMapper.updateSignupCount(id, -1);
-            // 清除活动详情缓存
             evictDetailCache(id);
-            // 取消报名通知
             Activity activity = activityMapper.selectById(id);
             notificationService.notifySignupCancel(userId, activity);
+            return;
         }
+
+        // 部分取消：从已报名日期中移除指定日期
+        List<String> booked = parseJsonList(exist.getSignupDates());
+        Set<String> toCancel = new LinkedHashSet<>(dates);
+        List<String> remaining = booked.stream().filter(d -> !toCancel.contains(d)).collect(Collectors.toList());
+
+        if (remaining.isEmpty()) {
+            // 移除后无剩余，等同全量取消
+            userActivitySignupMapper.deleteById(exist.getId());
+            activityMapper.updateSignupCount(id, -1);
+        } else {
+            // 仅更新剩余日期
+            UserActivitySignup upd = new UserActivitySignup();
+            upd.setId(exist.getId());
+            upd.setSignupDates(toJson(remaining));
+            userActivitySignupMapper.updateById(upd);
+        }
+        evictDetailCache(id);
+        Activity activity = activityMapper.selectById(id);
+        notificationService.notifySignupCancel(userId, activity);
     }
 
     /** 合并新旧预约日期，去重并按字符串升序排列 */
@@ -466,13 +500,14 @@ public class ActivityServiceImpl implements ActivityService {
      * 示例：activity:list:p1:s10
      *       activity:list:type:快闪:p1:s10
      */
-    private String buildListCacheKey(String type, String keyword, String dates, Long storeId,
+    private String buildListCacheKey(String type, String keyword, String dates, Long storeId, String sort,
                                       Integer page, Integer size) {
         StringBuilder sb = new StringBuilder(CACHE_LIST_PREFIX);
         if (type != null && !type.isEmpty()) sb.append("type:").append(type).append(":");
         if (keyword != null && !keyword.trim().isEmpty()) sb.append("kw:").append(keyword.trim()).append(":");
         if (dates != null && !dates.trim().isEmpty()) sb.append("dates:").append(dates.trim()).append(":");
         if (storeId != null) sb.append("store:").append(storeId).append(":");
+        if (sort != null && !sort.isEmpty() && !"heat".equalsIgnoreCase(sort)) sb.append("sort:").append(sort).append(":");
         sb.append("p").append(page == null ? 1 : page).append(":s").append(size == null ? 10 : size);
         return sb.toString();
     }

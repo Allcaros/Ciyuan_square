@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <project version="4">
   <component name="SqlDialectMappings">
+    <file url="file://$PROJECT_DIR$/src/main/resources/sql/fix_images_match_actual.sql" dialect="GenericSQL" />
     <file url="file://$PROJECT_DIR$/src/main/resources/sql/init.sql" dialect="MySQL" />
     <file url="file://$PROJECT_DIR$/src/main/resources/sql/migration_v4_news_data_only.sql" dialect="MySQL" />
     <file url="file://$PROJECT_DIR$/src/main/resources/sql/migration_v4_news_enrich.sql" dialect="MySQL" />
     <file url="file://$PROJECT_DIR$/src/main/resources/sql/migration_v5_banner_update.sql" dialect="MySQL" />
     <file url="file://$PROJECT_DIR$/src/main/resources/sql/seed_comment.sql" dialect="MySQL" />
     <file url="file://$PROJECT_DIR$/src/main/resources/sql/seed_new_products.sql" dialect="MySQL" />
-    <file url="file://$PROJECT_DIR$/src/main/resources/sql/sql_up/migration_v3_comment.sql" dialect="MySQL" />
   </component>
 </project>

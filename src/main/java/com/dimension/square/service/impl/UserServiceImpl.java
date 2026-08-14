@@ -471,7 +471,8 @@ public class UserServiceImpl implements UserService {
     @Override
     public void cancelSignup(Long userId, Long activityId) {
         // 修复 I1：委托 ActivityService 统一处理 delete + signup_count-1 + 清缓存
-        activityService.cancelSignup(activityId, userId);
+        // 此入口为全量取消（dates=null）
+        activityService.cancelSignup(activityId, userId, null);
     }
 
     private SignupVO toSignupVO(UserActivitySignup s) {
